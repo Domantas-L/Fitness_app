@@ -1,0 +1,59 @@
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Home FitQuest</title>
+</head>
+
+<body>
+    <header class="topbar">
+        <div class="brand"><span class="logo">FQ</span> FitQuest</div>
+        <nav>
+            <a class="active" href="/home">Home</a>
+            <a href="/groups">Groups</a>
+            <a href="/catalog">Catalog</a>
+            <a href="/progress">Progress</a>
+        </nav>
+        <span class="avatar">{{initials}}</span>
+    </header>
+
+    <main class="home">
+        <h1>Hello, {{name}}</h1>
+        <p class="muted"> Level {{level}} . {{points}} points in total</p>
+
+
+        <section class="panal">
+            <div class="kicker">ACTIVE CHALLANGE</div>
+            {{challange}}
+        </section>
+
+        <section class="panal">
+            <div class="kicker">POINTS THIS MONTH</div>
+            <h2>{{MonthPoints}} points</h2>
+            <p class="muted"> Points collected this month</p>
+        </section>
+
+        <section class="panel">
+            <div class="kicker">GROUPS</div>
+            <h2>{{gropuCount}} active</h2>
+            <p class="muted"> Join with an invite code or open the catalog</p>
+        </section>
+        <section class="panel">
+            <div class="row">
+                <h2>My Groups</h2>
+                <a class="small-btn" href=/groups/new"">Create a group</a>
+            </div>
+            {{groups}}
+        </section>
+
+        <form method="post" action="/logout">
+            <input type="hidden" name="csrf" value="{{csrf}}">
+            <button type="submit"> Sign out</button>
+        </form>
+
+    </main>
+
+</body>
+
+</html>

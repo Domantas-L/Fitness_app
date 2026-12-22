@@ -2,6 +2,7 @@ const express = require("express");
 const session = require("express-session");
 const path = require("path");
 const authRoutes = require("./routes/auth");
+const homeRoutes = require("./routes/home");
 require("./db/init");
 
 const app = express();
@@ -20,24 +21,8 @@ app.use((req, res, next) => {
     next();
 });
 app.get("/", (req, res) => res.redirect("/registration"));
-
-app.get("/home", (req, res) => {
-  if (!req.session.userId) return res.redirect("/login");
-  const name = String(req.session.userName || "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-  res.send(`
-    <h1>Hello, ${name}</h1>
-    <form method="post" action="/logout">
-      <input type="hidden" name="csrf" value="${req.session.csrf}">
-      <button type="submit">Sign out</button>
-    </form>
-  `);
-});
-
 app.use(authRoutes);
+app.use(homeRoutes);
 
 app.listen(3000, () => { console.log("http://localhost:3000") });
 
