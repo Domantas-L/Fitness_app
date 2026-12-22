@@ -3,6 +3,8 @@ const session = require("express-session");
 const path = require("path");
 const authRoutes = require("./routes/auth");
 const homeRoutes = require("./routes/home");
+const groupRoutes = require("./routes/groups");
+
 require("./db/init");
 
 const app = express();
@@ -23,6 +25,7 @@ app.use((req, res, next) => {
 app.get("/", (req, res) => res.redirect("/registration"));
 app.use(authRoutes);
 app.use(homeRoutes);
+app.use(groupRoutes);
 
 app.listen(3000, () => { console.log("http://localhost:3000") });
 

@@ -1,0 +1,35 @@
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Create group · FitQuest</title>
+    <title>Document</title>
+</head>
+<body>
+    <header class ="topbar">
+        <div class="brand"><span class="logo">FQ</span> FitQuest</div>
+        <nav>
+            <a href="/home">Home</a>
+            <a class="active" href="/groups">Groups</a>
+            <a href="/catalog">Catalog</a>
+            <a href="/progress">Progress</a>
+        </nav>
+    </header>
+
+    <main>
+        <div class="kicker">NEW GROUP</div>
+        <h1>Create a group</h1>
+        <p class ="muted">You become the group administrator. Shere the invite code with members</p>
+        {{error}}
+        {{result}}
+        <form method ="post" class ="panel" action="/groups/new">
+            <input type="hidden" name="csrf" value="{{csrf}}">
+            <label for="name">Name</label>
+            <input id ="name" name="name" maxlength="255" required>
+            <label for="description">Description</label>
+            <textarea id="description" name="description" rows="4"></textarea>
+            <button type="submit">Create group</button>
+        </form>
+    </main>
+</body>
+</html>
