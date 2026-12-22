@@ -1,0 +1,29 @@
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign in</title>
+</head>
+<body>
+    <header class = "hero">
+        <div class ="brand"><span class ="logo">FQ</span>FitQuest</div>
+        <h1>Sign in and continue your challenges</h1>
+        <p>Use the email and password from your account</p>
+    </header>
+    <main class ="card">
+        <div class="kicker">Sign in</div>
+        <h2>Welcome back!!!</h2>
+        {{error}}
+        <form method ="post" action="/login">
+            <input type="hidden" name = "csrf" value ="{{csrf}}">
+            <label for="email">Enter your email</label>
+            <input id="email" name="email" type="email" maxlength="255" required>
+            <label for="password">Enter your password</label>
+            <input id ="password" name="password" type="password" required>
+            <button type="submit">Sign in</button>
+        </form>
+        <p>Still don't have an account.<a href="/registration"> Create one here</a></p>
+    </main>
+    
+</body>
+</html>
