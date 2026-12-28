@@ -1,0 +1,34 @@
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Join group · FitQuest</title>
+</head>
+
+<body>
+    <header class="topbar">
+        <div class="brand"><span class="logo">FQ</span> FitQuest</div>
+        <nav>
+            <a href="/home">Home</a>
+            <a class="active" href="/groups">Groups</a>
+            <a href="/catalog">Catalog</a>
+            <a href="/progress">Progress</a>
+        </nav>
+    </header>
+    <main class="home">
+        <div class="kicker">JOIN WITH A CODE</div>
+        <h1>Enter the invite code</h1>
+        <p class="muted">The code comes from the group administrator.</p>
+        {{error}}
+        {{result}}
+        <form method="post" action="/groups/join" class="panel">
+            <input type="hidden" name="csrf" value="{{csrf}}">
+            <label for="code">Invite code</label>
+            <input id="code" name="code" maxlength="12" required>
+            <button type="submit">Join group</button>
+        </form>
+    </main>
+</body>
+
+</html>

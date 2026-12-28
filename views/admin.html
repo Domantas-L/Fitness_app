@@ -1,0 +1,60 @@
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin · FitQuest</title>
+</head>
+<body>
+    <header class="topbar">
+    <div class="brand"><span class="logo">FQ</span> FitQuest</div>
+    <nav>
+      <a href="/home">Home</a>
+      <a href="/groups">Groups</a>
+      <a href="/catalog">Catalog</a>
+      <a href="/progress">Progress</a>
+      <a class="active" href="/admin">Admin</a>
+    </nav>
+  </header>
+  <main class = "home">
+    <div class="kicker">SYSTEM ADMINISTRATOR</div>
+    <h1>Administration</h1>
+    <p class="muted">{{userCount}} users · {{groupCount}} groups · {{challengeCount}} challenges</p>
+    {{error}}
+
+    <section class = "panel">
+        <h2>Users</h2>
+        {{users}}
+    </section>
+
+    <section class = "panel">
+        <h2>Groups</h2>
+        {{groups}}
+    </section>
+    
+    <section class="panel">
+      <h2>Challenges</h2>
+      {{challenges}}
+    </section>
+
+    <form class="panel" method="post" action="/admin/catalog">
+      <input type="hidden" name="csrf" value="{{csrf}}">
+      <h2>New catalog challenge</h2>
+      <label for="name">Name</label>
+      <input id="name" name="name" maxlength="100" required>
+      <label for="activity">Activity</label>
+      <input id="activity" name="activity" maxlength="50" required>
+      <label for="goal">Goal</label>
+      <input id="goal" name="goal" type="number" min="0.01" step="0.01" required>
+      <label for="unit">Unit</label>
+      <input id="unit" name="unit" maxlength="25" required>
+      <label for="start">Start date</label>
+      <input id="start" name="start" type="date" required>
+      <label for="end">End date</label>
+      <input id="end" name="end" type="date" required>
+      <label for="points">Points when completed</label>
+      <input id="points" name="points" type="number" min="0" step="1" required>
+      <button type="submit">Create catalog challenge</button>
+    </form>
+  </main>
+</body>
+</html>

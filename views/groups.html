@@ -1,0 +1,42 @@
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Group · FitQuest</title>
+</head>
+
+<body>
+    <header class="topbar">
+        <div class="brand"><span class="logo">FQ</span> FitQuest</div>
+        <nav>
+            <a href="/home">Home</a>
+            <a class="active" href="/groups">Groups</a>
+            <a href="/catalog">Catalog</a>
+            <a href="/progress">Progress</a>
+        </nav>
+    </header>
+</body>
+<main class="home">
+    <div class="row">
+        <div>
+            <div class="kicker">{{role}}</div>
+            <h1>{{name}}</h1>
+            <div class="muted">Invite code {{code}} · {{memberCount}} members</div>
+            <p><a href="/confirmations">Confirm entries</a></p>
+        </div>
+        {{newChallenge}}
+    </div>
+
+    <section class="panel">
+        <h2>Challanges</h2>
+        {{challanges}}
+    </section>
+
+    <section class="panel">
+        <h2>Members</h2>
+        {{members}}
+    </section>
+</main>
+
+</html>
