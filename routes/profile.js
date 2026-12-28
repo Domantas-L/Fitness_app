@@ -4,7 +4,7 @@ const path = require("path");
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 const db = require("../db/init");
-
+const { syncLevel } = require("../db/points");
 const router = express.Router();
 
 function escapeHtml(value) {
@@ -30,7 +30,9 @@ function RenderProfile(req, res, error, result) {
     const user = db.prepare(`SELECT Vardas, El_pastas, Aprasymas, Lygis, Taskai_is_viso FROM Vartotojai WHERE id = ?`)
         .get(req.session.userId);
 
-    if (!user) return res.redirect("/login");
+    if (!user) 
+        return res.redirect("/login");
+    user.Lygis = syncLevel(req.session.userId);
     let html = fs.readFileSync(path.join(__dirname, "..", "views", "profile.html"), "utf8");
     html = html.replaceAll("{{level}}", String(user.Lygis));
     html = html.replaceAll("{{points}}", String(user.Taskai_is_viso));

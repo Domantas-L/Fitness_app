@@ -95,9 +95,8 @@ function renderAdmin(req, res, error) {
     res.send(html);
 }
 
-function renderDelete(req,res,page)
-{
-    let html = fs.readFileSync(path.join(__dirname, "..", "views", "admin.html"), "utf8");
+function renderDelete(req, res, page) {
+    let html = fs.readFileSync(path.join(__dirname, "..", "views", "delete.html"), "utf8");
     html = html.replaceAll("{{kicker}}", escapeHtml(page.kicker));
     html = html.replaceAll("{{title}}", escapeHtml(page.title));
     html = html.replaceAll("{{subtitle}}", escapeHtml(page.subtitle));

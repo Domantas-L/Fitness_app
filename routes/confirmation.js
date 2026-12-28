@@ -3,6 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const db = require("../db/init");
+const { addPoints } = require("../db/points");
 
 const router = express.Router();
 
@@ -100,26 +101,24 @@ router.get("/confirmations/:id", requireLogin, (req, res) => {
     res.send(html);
 });
 
-router.post("/confirmations/:id", requireLogin,(req,res) =>{
+router.post("/confirmations/:id", requireLogin, (req, res) => {
     const entry = loadReviewableEntry(req, res);
     if (!entry) return;
     if (!req.body.csrf || req.body.csrf !== req.session.csrf)
         return res.redirect("/confirmations/" + entry.id);
 
-    const confirmed = req.body.decision === "confirm" ? 1 : 0;
     if (req.body.decision !== "confirm" && req.body.decision !== "reject")
         return res.redirect("/confirmations/" + entry.id);
 
+    const confirmed = req.body.decision === "confirm" ? 1 : 0;
     const save = db.transaction(() => {
-        db.prepare(`INSERT INTO Irasu_patvirtinimai (Iraso_ID, Vartotojo_ID, Patvirtinta) VALUES (?, ?, ?)`).
-        run(entry.id, req.session.userId, confirmed);
+        db.prepare(`
+            INSERT INTO Irasu_patvirtinimai (Iraso_ID, Vartotojo_ID, Patvirtinta)
+            VALUES (?, ?, ?)
+        `).run(entry.id, req.session.userId, confirmed);
 
         if (confirmed) {
-            db.prepare(`INSERT INTO Tasku_irasai (Vartotojo_ID, Taskai, Priezastis, Susijes_tipas, Susijes_ID) VALUES (?, 1, 'Entry confirmed', 'confirmation', ?)`).
-            run(req.session.userId, entry.id);
-
-            db.prepare(`UPDATE Vartotojai SET Taskai_is_viso = Taskai_is_viso + 1 WHERE id = ?`).
-            run(req.session.userId);
+            addPoints(req.session.userId, 1, "Entry confirmed", "confirmation", entry.id);
         }
     });
 

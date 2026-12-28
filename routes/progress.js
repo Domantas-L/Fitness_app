@@ -2,6 +2,7 @@ const express = require("express");
 const fs = require("fs");
 const path = require("path");
 const db = require("../db/init");
+const { syncLevel } = require("../db/points");
 
 const router = express.Router();
 
@@ -22,6 +23,7 @@ router.get("/progress", requireLogin, (req, res) => {
     const user = db.prepare(`SELECT Vardas, Lygis, Taskai_is_viso FROM Vartotojai WHERE id =?`).get(req.session.userId);
     if (!user)
         res.redirect("/login");
+     user.Lygis = syncLevel(req.session.userId);
 
     const rows = db.prepare(`SELECT Taskai, Priezastis, Susijes_tipas, Susijes_id,Sukurta FROM Tasku_irasai WHERE Vartotojo_ID = ? ORDER BY Sukurta DESC`).all(req.session.userId);
 
