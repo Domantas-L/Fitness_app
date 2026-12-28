@@ -1,0 +1,40 @@
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Confirm an entry · FitQuest</title>
+</head>
+
+<body>
+    <header class="topbar">
+        <div class="brand"><span class="logo">FQ</span> FitQuest</div>
+        <nav>
+            <a href="/home">Home</a>
+            <a class="active" href="/groups">Groups</a>
+            <a href="/catalog">Catalog</a>
+            <a href="/progress">Progress</a>
+        </nav>
+    </header>
+
+    <main class="home">
+        <div class="kicker">
+            {{kicker}}
+        </div>
+        <h1>Confirm an entry</h1>
+        <p class="muted">A group member checks another member's result.</p>
+        {{error}}
+        <section class="panel">
+            <p><strong>Member</strong> {{member}}</p>
+            <p><strong>Amount</strong> {{amount}}</p>
+            <p><strong>Date</strong> {{date}}</p>
+            <p><strong>Comment</strong> {{comment}}</p>
+            <form method="post" action="/confirmations/{{id}}">
+                <input type="hidden" name="csrf" value="{{csrf}}">
+                <button type="submit" name="decision" value="reject">Reject</button>
+                <button type="submit" name="decision" value="confirm">Confirm</button>
+            </form>
+        </section>
+    </main>
+</body>
+</html>

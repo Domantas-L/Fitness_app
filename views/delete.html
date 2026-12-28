@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Delete · FitQuest</title>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo">FQ</span> FitQuest</div>
+    <nav>
+      <a href="/home">Home</a>
+      <a href="/groups">Groups</a>
+      <a href="/catalog">Catalog</a>
+      <a href="/progress">Progress</a>
+      <a href="/admin">Admin</a>
+    </nav>
+  </header>
+  <main class="home">
+    <div class="kicker">{{kicker}}</div>
+    <h1>{{title}}</h1>
+    <p class="muted">{{subtitle}}</p>
+    <section class="panel">
+      <h2>This cannot be undone</h2>
+      <p class="muted">{{warning}}</p>
+      {{details}}
+      <div class="row">
+        <a class="small-btn" href="{{cancel}}">Cancel</a>
+        <form method="post" action="{{action}}">
+          <input type="hidden" name="csrf" value="{{csrf}}">
+          <button type="submit">{{button}}</button>
+        </form>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

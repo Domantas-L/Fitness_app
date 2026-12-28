@@ -1,0 +1,41 @@
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Challenge · FitQuest</title>
+</head>
+
+<body>
+    <header class="topbar">
+        <div class="brand"><span class="logo">FQ</span> FitQuest</div>
+        <nav>
+            <a href="/home">Home</a>
+            <a href="/groups">Groups</a>
+            <a href="/catalog">Catalog</a>
+            <a href="/progress">Progress</a>
+        </nav>
+    </header>
+    <main class="home">
+        <div class="kicker">
+            {{kicker}}
+        </div>
+        <h1>{{name}}</h1>
+        <p class="muted">{{dates}} · {{points}} points when completed · status is calculated from the dates</p>
+        {{error}}
+
+        <section class="panel">
+            <div class="row">
+                <h2>Progress</h2>
+                <span class="muted">{{status}}</span>
+            </div>
+            <h2>{{done}} of {{goal}} {{unit}}</h2>
+            <div class="bar"><span data-percent="{{percent}}"></span></div>
+            {{participants}}
+        </section>
+
+
+    </main>
+</body>
+
+</html>
