@@ -1,22 +1,17 @@
 const express = require("express");
-const fs = require("fs");
-const path = require("path");
 const db = require("../db/init");
 const { syncLevel } = require("../db/points");
-const { escapeHtml, applyLayout } = require("./layout");
+const { escapeHtml, renderView } = require("./layout");
+const { requireLogin, paginate } = require("./common");
 
 const router = express.Router();
 
-function requireLogin(req, res, next) {
-    if (!req.session.userId) return res.redirect("/login");
-    next();
-}
-
 router.get("/progress", requireLogin, (req, res) => {
     const user = db.prepare(`SELECT Vardas, Lygis, Taskai_is_viso FROM Vartotojai WHERE id = ?`).get(req.session.userId);
-    if (!user)
-        return res.redirect("/login");
     user.Lygis = syncLevel(req.session.userId);
+
+    const total = db.prepare("SELECT COUNT(*) AS n FROM Tasku_irasai WHERE Vartotojo_ID = ?").get(req.session.userId).n;
+    const page = paginate(req, total);
 
     const rows = db.prepare(`
         SELECT t.Taskai, t.Priezastis, t.Sukurta,
@@ -33,8 +28,9 @@ router.get("/progress", requireLogin, (req, res) => {
         LEFT JOIN Issukiai ci
           ON ci.id = p.Issukio_ID
         WHERE t.Vartotojo_ID = ?
-        ORDER BY t.Sukurta DESC
-    `).all(req.session.userId);
+        ORDER BY t.Sukurta DESC, t.id DESC
+        LIMIT ? OFFSET ?
+    `).all(req.session.userId, page.limit, page.offset);
 
     const logHtml = rows.length ? rows.map((row) => {
         const date = String(row.Sukurta).slice(5, 10);
@@ -46,19 +42,19 @@ router.get("/progress", requireLogin, (req, res) => {
                     <h2>${escapeHtml(row.Priezastis || "Points")}</h2>
                     <p class="muted">${escapeHtml(row.detail || "")}</p>
                   </div>
-                  <strong>+${row.Taskai}</strong>
+                  <strong>${row.Taskai > 0 ? "+" : ""}${row.Taskai}</strong>
                 </div>
               </article>
             `;
     }).join("")
         : `<p class="muted">No points yet.</p>`;
 
-    let html = fs.readFileSync(path.join(__dirname, "..", "views", "progress.html"), "utf8");
-    html = html.replaceAll("{{name}}", escapeHtml(user.Vardas));
-    html = html.replaceAll("{{level}}", String(user.Lygis));
-    html = html.replaceAll("{{points}}", String(user.Taskai_is_viso));
-    html = html.replace("{{log}}", logHtml);
-    res.send(applyLayout(html, req));
+    renderView(req, res, "progress.html", {
+        name: escapeHtml(user.Vardas),
+        level: user.Lygis,
+        points: user.Taskai_is_viso,
+        log: logHtml + page.links
+    });
 });
 
 module.exports = router;

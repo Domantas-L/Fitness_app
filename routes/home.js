@@ -1,23 +1,20 @@
 const express = require("express");
-const fs = require("fs");
-const path = require("path");
 const db = require("../db/init");
 const { syncLevel } = require("../db/points");
-const { escapeHtml, applyLayout } = require("./layout");
+const { escapeHtml, renderView } = require("./layout");
+const { ensureCsrf } = require("./common");
 
 const router = express.Router();
 
 function renderHome(req, res, values) {
-    let html = fs.readFileSync(path.join(__dirname, "..", "views", "home.html"), "utf8");
-    html = html.replaceAll("{{name}}", escapeHtml(values.name));
-    html = html.replaceAll("{{level}}", escapeHtml(values.level));
-    html = html.replaceAll("{{points}}", escapeHtml(values.points));
-    html = html.replaceAll("{{monthPoints}}", escapeHtml(values.monthPoints));
-    html = html.replaceAll("{{groupCount}}", escapeHtml(values.groupCount));
-    html = html.replace("{{challenge}}", values.challenge);
-    html = html.replace("{{groups}}", values.groups);
-    html = html.replace("{{accountAction}}", values.accountAction);
-    res.send(applyLayout(html, req));
+    renderView(req, res, "home.html", {
+        ...values,
+        name: escapeHtml(values.name),
+        level: escapeHtml(values.level),
+        points: escapeHtml(values.points),
+        monthPoints: escapeHtml(values.monthPoints),
+        groupCount: escapeHtml(values.groupCount)
+    });
 }
 
 router.get("/home", (req, res) => {
@@ -39,7 +36,7 @@ router.get("/home", (req, res) => {
     const userId = req.session.userId;
     const user = db.prepare("SELECT Vardas, Lygis, Taskai_is_viso FROM Vartotojai WHERE id = ?").get(userId);
     if (!user)
-        return res.redirect("/login");
+        return req.session.destroy(() => res.redirect("/login"));
     user.Lygis = syncLevel(userId);
 
     const monthPoints = db.prepare(`SELECT COALESCE(SUM(Taskai), 0) AS points
@@ -99,7 +96,7 @@ router.get("/home", (req, res) => {
         challenge: challengeHtml,
         groups: groupsHtml,
         accountAction: `<form method="post" action="/logout">
-            <input type="hidden" name="csrf" value="${escapeHtml(req.session.csrf || "")}">
+            <input type="hidden" name="csrf" value="${escapeHtml(ensureCsrf(req))}">
             <button type="submit">Sign out</button>
         </form>`
     });

@@ -31,7 +31,7 @@
             <label for="name">Name</label>
             <input name="name" id="name" maxlength="100" required>
             <label for="description">Description</label>
-            <textarea name="description" id="description" rows="3"></textarea>
+            <textarea name="description" maxlength="1000" id="description" rows="3"></textarea>
             <label for="activity">Activity</label>
             <input id="activity" name="activity" maxlength="50" required>
             <label for="goal">Goal</label>
@@ -43,7 +43,7 @@
             <label for="end">End date</label>
             <input id="end" name="end" type="date" required>
             <label for="points">Points when completed</label>
-            <input id="points" name="points" type="number" min="0" step="1" required>
+            <input id="points" name="points" type="number" min="0" max="1000" step="1" required>
             <button type="submit">Create challenge</button>
         </form>
     </main>

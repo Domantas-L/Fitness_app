@@ -1,40 +1,13 @@
 const express = require("express");
-const fs = require("fs");
-const path = require("path");
-const crypto = require("crypto");
 const db = require("../db/init");
-const { addPoints } = require("../db/points");
-const { escapeHtml, applyLayout } = require("./layout");
+const { countedProgress, updateCompletion } = require("../db/points");
+const { escapeHtml, errorHtml, renderView } = require("./layout");
+const {
+    requireLogin, rotateCsrf, ensureCsrf, csrfIsValid, readText, today, isDate,
+    challengeStatus, readChallengeForm, challengeFormError
+} = require("./common");
 
 const router = express.Router();
-
-function requireLogin(req, res, next) {
-    if (!req.session.userId) return res.redirect("/login");
-    next();
-}
-
-function ensureCsrf(req) {
-    if (!req.session.csrf)
-        req.session.csrf = crypto.randomBytes(24).toString("hex");
-    return req.session.csrf;
-}
-
-function today() {
-    const now = new Date();
-    const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
-    return local.toISOString().slice(0, 10);
-}
-
-function isDate(value) {
-    return /^\d{4}-\d{2}-\d{2}$/.test(value);
-}
-
-function challengeStatus(challenge) {
-    const day = today();
-    if (day < challenge.Pradzios_data) return "Upcoming";
-    if (day > challenge.Pabaigos_data) return "Finished";
-    return "Active";
-}
 
 function getGroupAdmin(req, res) {
     const groupId = Number(req.params.id);
@@ -111,41 +84,16 @@ function loadEditableChallenge(req, res) {
     return challenge;
 }
 
-function readChallengeForm(body) {
-    return {
-        name: String(body.name || "").trim(),
-        description: String(body.description || "").trim(),
-        activity: String(body.activity || "").trim(),
-        goal: Number(body.goal),
-        unit: String(body.unit || "").trim(),
-        start: String(body.start || ""),
-        end: String(body.end || ""),
-        points: Number(body.points)
-    };
-}
-
-function challengeFormError(form) {
-    if (!form.name || form.name.length > 100) return "Enter a challenge name.";
-    if (!form.activity || form.activity.length > 50) return "Enter an activity.";
-    if (!Number.isFinite(form.goal) || form.goal <= 0) return "Enter a goal greater than 0.";
-    if (!form.unit || form.unit.length > 20) return "Enter a unit.";
-    if (!isDate(form.start) || !isDate(form.end) || form.end < form.start) return "End date must be on or after the start date.";
-    if (!Number.isInteger(form.points) || form.points < 0) return "Enter points as a whole number.";
-    return "";
-}
-
 function renderNewChallenge(req, res, group, error) {
-    const csrf = ensureCsrf(req);
-    let html = fs.readFileSync(path.join(__dirname, "..", "views", "new-challenge.html"), "utf8");
-    html = html.replaceAll("{{groupName}}", escapeHtml(group.Pavadinimas));
-    html = html.replaceAll("{{groupId}}", String(group.id));
-    html = html.replaceAll("{{csrf}}", escapeHtml(csrf));
-    html = html.replace("{{error}}", error ? `<p class="error">${escapeHtml(error)}</p>` : "");
-    res.send(applyLayout(html, req));
+    renderView(req, res, "new-challenge.html", {
+        groupName: escapeHtml(group.Pavadinimas),
+        groupId: group.id,
+        csrf: escapeHtml(ensureCsrf(req)),
+        error: errorHtml(error)
+    });
 }
 
 function renderEditChallenge(req, res, challenge, error, form) {
-    const csrf = ensureCsrf(req);
     const group = db.prepare("SELECT Pavadinimas FROM Grupes WHERE id = ?").get(challenge.Grupes_ID);
     const values = form || {
         name: challenge.Pavadinimas,
@@ -158,20 +106,20 @@ function renderEditChallenge(req, res, challenge, error, form) {
         points: challenge.Tasku_verte
     };
 
-    let html = fs.readFileSync(path.join(__dirname, "..", "views", "edit-challenge.html"), "utf8");
-    html = html.replaceAll("{{groupName}}", escapeHtml(group.Pavadinimas));
-    html = html.replaceAll("{{challengeId}}", String(challenge.id));
-    html = html.replaceAll("{{csrf}}", escapeHtml(csrf));
-    html = html.replaceAll("{{name}}", escapeHtml(values.name));
-    html = html.replaceAll("{{description}}", escapeHtml(values.description));
-    html = html.replaceAll("{{activity}}", escapeHtml(values.activity));
-    html = html.replaceAll("{{goal}}", escapeHtml(values.goal));
-    html = html.replaceAll("{{unit}}", escapeHtml(values.unit));
-    html = html.replaceAll("{{start}}", escapeHtml(values.start));
-    html = html.replaceAll("{{end}}", escapeHtml(values.end));
-    html = html.replaceAll("{{points}}", escapeHtml(values.points));
-    html = html.replace("{{error}}", error ? `<p class="error">${escapeHtml(error)}</p>` : "");
-    res.send(applyLayout(html, req));
+    renderView(req, res, "edit-challenge.html", {
+        groupName: escapeHtml(group.Pavadinimas),
+        challengeId: challenge.id,
+        csrf: escapeHtml(ensureCsrf(req)),
+        name: escapeHtml(values.name),
+        description: escapeHtml(values.description),
+        activity: escapeHtml(values.activity),
+        goal: escapeHtml(values.goal),
+        unit: escapeHtml(values.unit),
+        start: escapeHtml(values.start),
+        end: escapeHtml(values.end),
+        points: escapeHtml(values.points),
+        error: errorHtml(error)
+    });
 }
 
 function renderDeleteChallenge(req, res, challenge) {
@@ -184,23 +132,23 @@ function renderDeleteChallenge(req, res, challenge) {
         WHERE p.Issukio_ID = ?
     `).get(challenge.id).n;
 
-    let html = fs.readFileSync(path.join(__dirname, "..", "views", "delete.html"), "utf8");
-    html = html.replaceAll("{{kicker}}", "DELETE CHALLENGE");
-    html = html.replaceAll("{{title}}", escapeHtml(challenge.Pavadinimas));
-    html = html.replaceAll("{{subtitle}}", escapeHtml(group.Pavadinimas + " · " + challenge.Pradzios_data + " – " + challenge.Pabaigos_data + " · " + challenge.Tasku_verte + " points"));
-    html = html.replaceAll("{{warning}}", "Deleting this challenge also removes its participants, progress entries, and confirmations. Points already written to the points log stay.");
-    html = html.replace("{{details}}", `<p>Participants: ${participants}</p><p>Progress entries: ${entries}</p><p>Confirmations: ${confirmations}</p>`);
-    html = html.replaceAll("{{cancel}}", "/groups/" + challenge.Grupes_ID);
-    html = html.replaceAll("{{action}}", "/challenges/" + challenge.id + "/delete");
-    html = html.replaceAll("{{button}}", "Delete challenge");
-    html = html.replaceAll("{{csrf}}", escapeHtml(ensureCsrf(req)));
-    res.send(applyLayout(html, req));
+    renderView(req, res, "delete.html", {
+        kicker: "DELETE CHALLENGE",
+        title: escapeHtml(challenge.Pavadinimas),
+        subtitle: escapeHtml(group.Pavadinimas + " · " + challenge.Pradzios_data + " – " + challenge.Pabaigos_data + " · " + challenge.Tasku_verte + " points"),
+        warning: "Deleting this challenge also removes its participants, progress entries, and confirmations. Points already written to the points log stay.",
+        details: `<p>Participants: ${participants}</p><p>Progress entries: ${entries}</p><p>Confirmations: ${confirmations}</p>`,
+        cancel: "/groups/" + challenge.Grupes_ID,
+        action: "/challenges/" + challenge.id + "/delete",
+        button: "Delete challenge",
+        csrf: escapeHtml(ensureCsrf(req))
+    });
 }
 
 function renderChallenge(req, res, challenge, error) {
-    const csrf = ensureCsrf(req);
     const status = challengeStatus(challenge);
     const signedIn = Boolean(req.session.userId);
+    const csrf = signedIn ? ensureCsrf(req) : "";
     const participants = db.prepare(`
         SELECT v.Vardas, d.Vartotojo_ID,
           COALESCE((SELECT SUM(p.Kiekis) FROM Progreso_irasai p
@@ -247,7 +195,7 @@ function renderChallenge(req, res, challenge, error) {
             <label for="amount">Amount, ${escapeHtml(challenge.Vienetas)}</label>
             <input id="amount" name="amount" type="number" min="0.01" step="0.01" required>
             <label for="date">Date</label>
-            <input id="date" name="date" type="date" required>
+            <input id="date" name="date" type="date" min="${challenge.Pradzios_data}" max="${today()}" required>
             <label for="comment">Comment</label>
             <textarea id="comment" name="comment" maxlength="255" rows="3"></textarea>
             <button type="submit">Save entry</button>
@@ -259,20 +207,25 @@ function renderChallenge(req, res, challenge, error) {
         ? db.prepare("SELECT Pavadinimas FROM Grupes WHERE id = ?").get(challenge.Grupes_ID).Pavadinimas
         : "Catalog";
 
-    let html = fs.readFileSync(path.join(__dirname, "..", "views", "challenge.html"), "utf8");
-    html = html.replaceAll("{{kicker}}", escapeHtml(groupName + " · " + challenge.Veiklos_tipas));
-    html = html.replaceAll("{{name}}", escapeHtml(challenge.Pavadinimas));
-    html = html.replaceAll("{{dates}}", escapeHtml(challenge.Pradzios_data + " – " + challenge.Pabaigos_data));
-    html = html.replaceAll("{{points}}", String(challenge.Tasku_verte));
-    html = html.replaceAll("{{status}}", status);
-    html = html.replaceAll("{{done}}", String(done));
-    html = html.replaceAll("{{goal}}", String(challenge.Tikslo_kiekis));
-    html = html.replaceAll("{{unit}}", escapeHtml(challenge.Vienetas));
-    html = html.replaceAll("{{percent}}", String(percent));
-    html = html.replace("{{participants}}", participantsHtml);
-    html = html.replace("{{action}}", action);
-    html = html.replace("{{error}}", error ? `<p class="error">${escapeHtml(error)}</p>` : "");
-    res.send(applyLayout(html, req));
+    const confirmed = challenge.Grupes_ID && joined
+        ? `<p class="muted">Confirmed: ${countedProgress(challenge, req.session.userId).done} ${escapeHtml(challenge.Vienetas)}. You get the points when group members confirm enough entries to reach the goal.</p>`
+        : "";
+
+    renderView(req, res, "challenge.html", {
+        kicker: escapeHtml(groupName + " · " + challenge.Veiklos_tipas),
+        name: escapeHtml(challenge.Pavadinimas),
+        dates: escapeHtml(challenge.Pradzios_data + " – " + challenge.Pabaigos_data),
+        points: challenge.Tasku_verte,
+        status,
+        done,
+        goal: challenge.Tikslo_kiekis,
+        unit: escapeHtml(challenge.Vienetas),
+        percent,
+        confirmed,
+        participants: participantsHtml,
+        action,
+        error: errorHtml(error)
+    });
 }
 
 router.get("/groups/:id/challenges/new", requireLogin, (req, res) => {
@@ -285,7 +238,7 @@ router.post("/groups/:id/challenges/new", requireLogin, (req, res) => {
     const group = getGroupAdmin(req, res);
     if (!group) return;
 
-    if (!req.body.csrf || req.body.csrf !== req.session.csrf)
+    if (!csrfIsValid(req))
         return renderNewChallenge(req, res, group, "The form expired. Please try again.");
 
     const form = readChallengeForm(req.body);
@@ -303,7 +256,7 @@ router.post("/groups/:id/challenges/new", requireLogin, (req, res) => {
         VALUES (?, ?)
     `).run(created.lastInsertRowid, req.session.userId);
 
-    req.session.csrf = crypto.randomBytes(24).toString("hex");
+    rotateCsrf(req);
     res.redirect("/groups/" + group.id);
 });
 
@@ -318,7 +271,7 @@ router.post("/challenges/:id/edit", requireLogin, (req, res) => {
     if (!challenge) return;
 
     const form = readChallengeForm(req.body);
-    if (!req.body.csrf || req.body.csrf !== req.session.csrf)
+    if (!csrfIsValid(req))
         return renderEditChallenge(req, res, challenge, "The form expired. Please try again.", form);
 
     const error = challengeFormError(form);
@@ -331,7 +284,7 @@ router.post("/challenges/:id/edit", requireLogin, (req, res) => {
         WHERE id = ? AND Grupes_ID = ?
     `).run(form.name, form.description, form.activity, form.goal, form.unit, form.start, form.end, form.points, challenge.id, challenge.Grupes_ID);
 
-    req.session.csrf = crypto.randomBytes(24).toString("hex");
+    rotateCsrf(req);
     res.redirect("/challenges/" + challenge.id);
 });
 
@@ -344,17 +297,17 @@ router.get("/challenges/:id/delete", requireLogin, (req, res) => {
 router.post("/challenges/:id/delete", requireLogin, (req, res) => {
     const challenge = loadEditableChallenge(req, res);
     if (!challenge) return;
-    if (!req.body.csrf || req.body.csrf !== req.session.csrf)
+    if (!csrfIsValid(req))
         return res.redirect("/groups/" + challenge.Grupes_ID);
 
     db.prepare("DELETE FROM Issukiai WHERE id = ? AND Grupes_ID = ?").run(challenge.id, challenge.Grupes_ID);
-    req.session.csrf = crypto.randomBytes(24).toString("hex");
+    rotateCsrf(req);
     res.redirect("/groups/" + challenge.Grupes_ID);
 });
 
 router.get("/catalog", (req, res) => {
-    const csrf = ensureCsrf(req);
     const signedIn = Boolean(req.session.userId);
+    const csrf = signedIn ? ensureCsrf(req) : "";
     const userId = req.session.userId || 0;
     const challenges = db.prepare(`
         SELECT i.id, i.Pavadinimas, i.Tikslo_kiekis, i.Vienetas, i.Tasku_verte,
@@ -408,14 +361,14 @@ router.get("/catalog", (req, res) => {
         }).join("")
         : `<p class="muted">No catalog challenges yet.</p>`;
 
-    let html = fs.readFileSync(path.join(__dirname, "..", "views", "catalog.html"), "utf8");
-    html = html.replace("{{challenges}}", challengesHtml);
-    html = html.replace("{{guestNote}}", signedIn ? "" : `<p class="muted">You can browse the catalog. Sign in to join a challenge.</p>`);
-    res.send(applyLayout(html, req));
+    renderView(req, res, "catalog.html", {
+        challenges: challengesHtml,
+        guestNote: signedIn ? "" : `<p class="muted">You can browse the catalog. Sign in to join a challenge.</p>`
+    });
 });
 
 router.post("/catalog/:id/join", requireLogin, (req, res) => {
-    if (!req.body.csrf || req.body.csrf !== req.session.csrf)
+    if (!csrfIsValid(req))
         return res.redirect("/catalog");
 
     const challengeId = Number(req.params.id);
@@ -451,7 +404,7 @@ router.get("/challenges/:id", (req, res) => {
 router.post("/challenges/:id/join", requireLogin, (req, res) => {
     const challenge = loadChallenge(req, res);
     if (!challenge) return;
-    if (!req.body.csrf || req.body.csrf !== req.session.csrf)
+    if (!csrfIsValid(req))
         return renderChallenge(req, res, challenge, "The form expired. Please try again.");
     if (challengeStatus(challenge) === "Finished")
         return renderChallenge(req, res, challenge, "This challenge has finished.");
@@ -471,7 +424,7 @@ router.post("/challenges/:id/join", requireLogin, (req, res) => {
 router.post("/challenges/:id/entries", requireLogin, (req, res) => {
     const challenge = loadChallenge(req, res);
     if (!challenge) return;
-    if (!req.body.csrf || req.body.csrf !== req.session.csrf)
+    if (!csrfIsValid(req))
         return renderChallenge(req, res, challenge, "The form expired. Please try again.");
     if (challengeStatus(challenge) !== "Active")
         return renderChallenge(req, res, challenge, "Entries can be added only while the challenge is active.");
@@ -484,7 +437,7 @@ router.post("/challenges/:id/entries", requireLogin, (req, res) => {
 
     const amount = Number(req.body.amount);
     const date = String(req.body.date || "");
-    const comment = String(req.body.comment || "").trim();
+    const comment = readText(req.body.comment);
 
     if (!Number.isFinite(amount) || amount <= 0)
         return renderChallenge(req, res, challenge, "Enter an amount greater than 0.");
@@ -492,6 +445,8 @@ router.post("/challenges/:id/entries", requireLogin, (req, res) => {
         return renderChallenge(req, res, challenge, "Enter a valid date.");
     if (date < challenge.Pradzios_data || date > challenge.Pabaigos_data)
         return renderChallenge(req, res, challenge, "The date must be inside the challenge period.");
+    if (date > today())
+        return renderChallenge(req, res, challenge, "The date cannot be in the future.");
     if (comment.length > 255)
         return renderChallenge(req, res, challenge, "The comment is too long.");
 
@@ -501,30 +456,12 @@ router.post("/challenges/:id/entries", requireLogin, (req, res) => {
             VALUES (?, ?, ?, ?, ?)
         `).run(challenge.id, req.session.userId, amount, date, comment);
 
-        const done = db.prepare(`
-            SELECT COALESCE(SUM(Kiekis), 0) AS done
-            FROM Progreso_irasai
-            WHERE Issukio_ID = ? AND Vartotojo_ID = ?
-        `).get(challenge.id, req.session.userId).done;
-
-        const participant = db.prepare(`
-            SELECT Ivykdymo_data FROM Issukiu_dalyviai
-            WHERE Issukio_ID = ? AND Vartotojo_ID = ?
-        `).get(challenge.id, req.session.userId);
-
-        if (done >= challenge.Tikslo_kiekis && !participant.Ivykdymo_data) {
-            db.prepare(`
-                UPDATE Issukiu_dalyviai SET Ivykdymo_data = ?
-                WHERE Issukio_ID = ? AND Vartotojo_ID = ?
-            `).run(date, challenge.id, req.session.userId);
-
-            addPoints(req.session.userId, challenge.Tasku_verte, "Challenge completed", "challenge", challenge.id);
-        }
+        updateCompletion(challenge.id, req.session.userId, false);
     });
 
     saveEntry();
 
-    req.session.csrf = crypto.randomBytes(24).toString("hex");
+    rotateCsrf(req);
     res.redirect("/challenges/" + challenge.id);
 });
 

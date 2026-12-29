@@ -1,30 +1,10 @@
 const express = require("express");
-const fs = require("fs");
-const path = require("path");
 const crypto = require("crypto");
 const db = require("../db/init");
-const { escapeHtml, applyLayout } = require("./layout");
+const { escapeHtml, errorHtml, renderView } = require("./layout");
+const { MAX_TEXT, requireLogin, rotateCsrf, ensureCsrf, csrfIsValid, readText, challengeStatus } = require("./common");
 
 const router = express.Router();
-
-function requireLogin(req, res, next) {
-    if (!req.session.userId) return res.redirect("/login");
-    next();
-}
-
-function ensureCsrf(req) {
-    if (!req.session.csrf)
-        req.session.csrf = crypto.randomBytes(24).toString("hex");
-    return req.session.csrf;
-}
-
-function rotateCsrf(req) {
-    req.session.csrf = crypto.randomBytes(24).toString("hex");
-}
-
-function csrfIsValid(req) {
-    return Boolean(req.body.csrf && req.body.csrf === req.session.csrf);
-}
 
 function createInviteCode() {
     return "FQ-" + crypto.randomBytes(4).toString("hex").toUpperCase();
@@ -49,35 +29,19 @@ function getMembership(groupId, userId) {
     `).get(groupId, userId);
 }
 
-function challengeStatus(challenge) {
-    const now = new Date();
-    const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
-    const today = local.toISOString().slice(0, 10);
-    if (today < challenge.Pradzios_data) return "Upcoming";
-    if (today > challenge.Pabaigos_data) return "Finished";
-    return "Active";
-}
-
-function renderPage(req, res, fileName, replacements) {
-    let html = fs.readFileSync(path.join(__dirname, "..", "views", fileName), "utf8");
-    for (const [key, value] of Object.entries(replacements))
-        html = html.replaceAll(key, value);
-    res.send(applyLayout(html, req));
-}
-
 function renderNewGroup(req, res, error, result) {
-    renderPage(req, res, "new-group.html", {
-        "{{csrf}}": escapeHtml(ensureCsrf(req)),
-        "{{error}}": error ? `<p class="error">${escapeHtml(error)}</p>` : "",
-        "{{result}}": result || ""
+    renderView(req, res, "new-group.html", {
+        csrf: escapeHtml(ensureCsrf(req)),
+        error: errorHtml(error),
+        result: result || ""
     });
 }
 
 function renderJoinGroup(req, res, error, result) {
-    renderPage(req, res, "join-group.html", {
-        "{{csrf}}": escapeHtml(ensureCsrf(req)),
-        "{{error}}": error ? `<p class="error">${escapeHtml(error)}</p>` : "",
-        "{{result}}": result || ""
+    renderView(req, res, "join-group.html", {
+        csrf: escapeHtml(ensureCsrf(req)),
+        error: errorHtml(error),
+        result: result || ""
     });
 }
 
@@ -149,15 +113,15 @@ function renderGroup(req, res, groupId) {
         `;
     }).join("");
 
-    renderPage(req, res, "groups.html", {
-        "{{role}}": isAdmin ? "GROUP ADMINISTRATOR" : "GROUP MEMBER",
-        "{{name}}": escapeHtml(group.Pavadinimas),
-        "{{code}}": escapeHtml(group.Kvietimo_kodas),
-        "{{memberCount}}": String(members.length),
-        "{{newChallenge}}": isAdmin ? `<a class="small-btn" href="/groups/${groupId}/challenges/new">New challenge</a>` : "",
-        "{{newCode}}": isAdmin ? `<form method="post" action="/groups/${groupId}/code"><input type="hidden" name="csrf" value="${csrf}"><button type="submit">New code</button></form>` : "",
-        "{{challenges}}": challengesHtml,
-        "{{members}}": membersHtml
+    renderView(req, res, "groups.html", {
+        role: isAdmin ? "GROUP ADMINISTRATOR" : "GROUP MEMBER",
+        name: escapeHtml(group.Pavadinimas),
+        code: escapeHtml(group.Kvietimo_kodas),
+        memberCount: String(members.length),
+        newChallenge: isAdmin ? `<a class="small-btn" href="/groups/${groupId}/challenges/new">New challenge</a>` : "",
+        newCode: isAdmin ? `<form method="post" action="/groups/${groupId}/code"><input type="hidden" name="csrf" value="${csrf}"><button type="submit">New code</button></form>` : "",
+        challenges: challengesHtml,
+        members: membersHtml
     });
 }
 
@@ -179,7 +143,7 @@ router.get("/groups", requireLogin, (req, res) => {
           `).join("")
         : `<p class="muted">You are not in a group yet.</p>`;
 
-    renderPage(req, res, "group-list.html", { "{{groups}}": groupsHtml });
+    renderView(req, res, "group-list.html", { groups: groupsHtml });
 });
 
 router.get("/groups/new", requireLogin, (req, res) => {
@@ -191,9 +155,11 @@ router.post("/groups/new", requireLogin, (req, res) => {
         return renderNewGroup(req, res, "The form is expired. Please try again", "");
 
     const name = String(req.body.name || "").trim();
-    const description = String(req.body.description || "").trim();
+    const description = readText(req.body.description);
     if (!name || name.length > 100)
         return renderNewGroup(req, res, "Enter a group name", "");
+    if (description.length > MAX_TEXT)
+        return renderNewGroup(req, res, "The description is too long", "");
 
     const code = uniqueInviteCode();
     const createGroup = db.transaction(() => {

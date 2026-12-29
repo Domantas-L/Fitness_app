@@ -1,82 +1,103 @@
 const express = require("express");
-const fs = require("fs");
-const path = require("path");
-const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
+const { rateLimit } = require("express-rate-limit");
 const db = require("../db/init");
+const { SqliteLimitStore } = require("../db/limits");
 const { syncLevel } = require("../db/points");
-const { escapeHtml, applyLayout } = require("./layout");
+const { destroyUserSessions } = require("../db/sessions");
+const { escapeHtml, errorHtml, renderView } = require("./layout");
+const { MAX_TEXT, requireLogin, rotateCsrf, ensureCsrf, csrfIsValid, readText } = require("./common");
+const { passwordError } = require("./auth");
 
 const router = express.Router();
 
-function requireLogin(req, res, next) {
-    if (!req.session.userId) return res.redirect("/login");
-    next();
-}
-
-function ensureCsrf(req) {
-    if (!req.session.csrf)
-        req.session.csrf = crypto.randomBytes(24).toString("hex");
-    return req.session.csrf;
-}
-
 function renderProfile(req, res, error, result) {
-    const user = db.prepare(`SELECT Vardas, El_pastas, Aprasymas, Lygis, Taskai_is_viso FROM Vartotojai WHERE id = ?`)
+    const level = syncLevel(req.session.userId);
+    const user = db.prepare(`SELECT Vardas, El_pastas, Aprasymas, Taskai_is_viso FROM Vartotojai WHERE id = ?`)
         .get(req.session.userId);
 
-    if (!user)
-        return res.redirect("/login");
-    user.Lygis = syncLevel(req.session.userId);
-    let html = fs.readFileSync(path.join(__dirname, "..", "views", "profile.html"), "utf8");
-    html = html.replaceAll("{{level}}", String(user.Lygis));
-    html = html.replaceAll("{{points}}", String(user.Taskai_is_viso));
-    html = html.replaceAll("{{name}}", escapeHtml(user.Vardas));
-    html = html.replaceAll("{{email}}", escapeHtml(user.El_pastas));
-    html = html.replaceAll("{{about}}", escapeHtml(user.Aprasymas || ""));
-    html = html.replaceAll("{{csrf}}", escapeHtml(ensureCsrf(req)));
-    html = html.replace("{{error}}", error ? `<p class="error">${escapeHtml(error)}</p>` : "");
-    html = html.replace("{{result}}", result ? `<p class="muted">${escapeHtml(result)}</p>` : "");
-    res.send(applyLayout(html, req));
+    renderView(req, res, "profile.html", {
+        level,
+        points: user.Taskai_is_viso,
+        name: escapeHtml(user.Vardas),
+        email: escapeHtml(user.El_pastas),
+        about: escapeHtml(user.Aprasymas || ""),
+        csrf: escapeHtml(ensureCsrf(req)),
+        error: errorHtml(error),
+        result: result ? `<p class="muted">${escapeHtml(result)}</p>` : ""
+    });
 }
+
+// Only wrong current passwords (401) are counted.
+const passwordLimiter = rateLimit({
+    windowMs: 10 * 60 * 1000,
+    limit: 5,
+    store: new SqliteLimitStore("password"),
+    keyGenerator: (req) => "user-" + req.session.userId,
+    skipSuccessfulRequests: true,
+    requestWasSuccessful: (req, res) => res.statusCode !== 401,
+    legacyHeaders: false,
+    handler: (req, res) => {
+        res.status(429);
+        renderProfile(req, res, "Too many attempts. Please try again later.", "");
+    }
+});
 
 router.get("/profile", requireLogin, (req, res) => {
     renderProfile(req, res, "", "");
 });
 
-router.post("/profile", requireLogin, async (req, res) => {
-    if (!req.body.csrf || req.body.csrf !== req.session.csrf)
+router.post("/profile", requireLogin, passwordLimiter, async (req, res, next) => {
+    if (!csrfIsValid(req))
         return renderProfile(req, res, "The form expired. Please try again.", "");
 
+    const userId = req.session.userId;
     const name = String(req.body.name || "").trim();
     const email = String(req.body.email || "").trim().toLowerCase();
-    const about = String(req.body.about || "").trim();
+    const about = readText(req.body.about);
     const password = String(req.body.password || "");
 
     if (!name || name.length > 100)
         return renderProfile(req, res, "Enter your name.", "");
     if (!email.includes("@") || email.length > 255)
         return renderProfile(req, res, "Enter a valid email.", "");
-    if (password && password.length < 8)
-        return renderProfile(req, res, "Password must be at least 8 characters.", "");
+    if (about.length > MAX_TEXT)
+        return renderProfile(req, res, "The description is too long.", "");
+    if (password && passwordError(password))
+        return renderProfile(req, res, passwordError(password) + ".", "");
 
-    const taken = db.prepare("SELECT id FROM Vartotojai WHERE El_pastas = ? AND id <> ?")
-        .get(email, req.session.userId);
+    const user = db.prepare("SELECT El_pastas, Slaptazodis_hash FROM Vartotojai WHERE id = ?").get(userId);
+    let hash = user.Slaptazodis_hash;
 
+    if (password || email !== user.El_pastas) {
+        if (!await bcrypt.compare(String(req.body.currentPassword || ""), user.Slaptazodis_hash)) {
+            res.status(401);
+            return renderProfile(req, res, "Enter your current password to change the email or password.", "");
+        }
+        if (password)
+            hash = await bcrypt.hash(password, 12);
+    }
+
+    const taken = db.prepare("SELECT id FROM Vartotojai WHERE El_pastas = ? AND id <> ?").get(email, userId);
     if (taken)
         return renderProfile(req, res, "This email is already registered.", "");
 
-    if (password) {
-        const hash = await bcrypt.hash(password, 12);
-        db.prepare(`UPDATE Vartotojai SET Vardas = ?, El_pastas = ?, Aprasymas = ?, Slaptazodis_hash = ? WHERE id = ?`)
-            .run(name, email, about, hash, req.session.userId);
-    } else {
-        db.prepare(`UPDATE Vartotojai SET Vardas = ?, El_pastas = ?, Aprasymas = ? WHERE id = ?`)
-            .run(name, email, about, req.session.userId);
+    db.prepare(`UPDATE Vartotojai SET Vardas = ?, El_pastas = ?, Aprasymas = ?, Slaptazodis_hash = ? WHERE id = ?`)
+        .run(name, email, about, hash, userId);
+
+    if (!password) {
+        rotateCsrf(req);
+        return renderProfile(req, res, "", "Profile saved.");
     }
 
-    req.session.userName = name;
-    req.session.csrf = crypto.randomBytes(24).toString("hex");
-    renderProfile(req, res, "", "Profile saved.");
+    // A new password signs out every other device.
+    destroyUserSessions(userId);
+    req.session.regenerate((err) => {
+        if (err) return next(err);
+        req.session.userId = userId;
+        rotateCsrf(req);
+        renderProfile(req, res, "", "Profile saved. Other devices were signed out.");
+    });
 });
 
 module.exports = router;

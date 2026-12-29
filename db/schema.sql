@@ -1,5 +1,5 @@
 CREATE TABLE IF NOT EXISTS Vartotojai(
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     Vardas VARCHAR(100) NOT NULL,
     El_pastas VARCHAR(255) NOT NULL UNIQUE,
     Slaptazodis_hash VARCHAR(60) NOT NULL,
@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS Grupiu_nariai(
 );
 
 CREATE TABLE IF NOT EXISTS Issukiai(
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     Grupes_ID INTEGER,
     Kurejo_ID INTEGER NOT NULL,
     Pavadinimas VARCHAR(100) NOT NULL,
@@ -62,7 +62,7 @@ CREATE TABLE IF NOT EXISTS Issukiu_dalyviai(
 );
 
 CREATE TABLE IF NOT EXISTS Progreso_irasai(
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     Issukio_ID INTEGER NOT NULL,
     Vartotojo_ID INTEGER NOT NULL,
     Kiekis REAL NOT NULL CHECK (Kiekis > 0),
@@ -96,6 +96,15 @@ CREATE TABLE IF NOT EXISTS Tasku_irasai(
     FOREIGN KEY (Vartotojo_ID) REFERENCES Vartotojai(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS Sesijos(
+    id VARCHAR(64) PRIMARY KEY,
+    Vartotojo_ID INTEGER,
+    Duomenys TEXT NOT NULL,
+    Galioja_iki INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_sesijos_vartotojas ON Sesijos (Vartotojo_ID);
+CREATE INDEX IF NOT EXISTS idx_sesijos_galioja ON Sesijos (Galioja_iki);
 CREATE INDEX IF NOT EXISTS idx_nariai_vartotojas ON Grupiu_nariai (Vartotojo_ID);
 CREATE INDEX IF NOT EXISTS idx_issukiai_grupe ON Issukiai (Grupes_ID);
 CREATE INDEX IF NOT EXISTS idx_issukiai_kurejas ON Issukiai (Kurejo_ID);

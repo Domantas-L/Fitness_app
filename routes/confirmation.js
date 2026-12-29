@@ -1,23 +1,10 @@
 const express = require("express");
-const fs = require("fs");
-const path = require("path");
-const crypto = require("crypto");
 const db = require("../db/init");
-const { addPoints } = require("../db/points");
-const { escapeHtml, applyLayout } = require("./layout");
+const { addPoints, updateCompletion } = require("../db/points");
+const { escapeHtml, renderView } = require("./layout");
+const { requireLogin, rotateCsrf, ensureCsrf, csrfIsValid, paginate } = require("./common");
 
 const router = express.Router();
-
-function requireLogin(req, res, next) {
-    if (!req.session.userId) return res.redirect("/login");
-    next();
-}
-
-function ensureCsrf(req) {
-    if (!req.session.csrf)
-        req.session.csrf = crypto.randomBytes(24).toString("hex");
-    return req.session.csrf;
-}
 
 function loadReviewableEntry(req, res) {
     const entryId = Number(req.params.id);
@@ -26,7 +13,7 @@ function loadReviewableEntry(req, res) {
         return null;
     }
 
-    const entry = db.prepare(`SELECT p.id, p.Kiekis, p.Veiklos_data, p.Komentaras, p.Vartotojo_ID, v.Vardas, i.Pavadinimas AS issukis, i.Vienetas, i.Grupes_ID, g.Pavadinimas AS grupe
+    const entry = db.prepare(`SELECT p.id, p.Issukio_ID, p.Kiekis, p.Veiklos_data, p.Komentaras, p.Vartotojo_ID, v.Vardas, i.Pavadinimas AS issukis, i.Vienetas, i.Grupes_ID, g.Pavadinimas AS grupe
         FROM Progreso_irasai p
         JOIN Vartotojai v ON v.id = p.Vartotojo_ID
         JOIN Issukiai i ON i.id = p.Issukio_ID
@@ -56,16 +43,21 @@ function loadReviewableEntry(req, res) {
 }
 
 router.get("/confirmations", requireLogin, (req, res) => {
-    const entries = db.prepare(`SELECT p.id, p.Kiekis, p.Veiklos_data, v.Vardas, i.Pavadinimas AS issukis, i.Vienetas
-        FROM Progreso_irasai p
+    const userId = req.session.userId;
+    const waiting = `FROM Progreso_irasai p
         JOIN Vartotojai v ON v.id = p.Vartotojo_ID
         JOIN Issukiai i ON i.id = p.Issukio_ID
         JOIN Grupiu_nariai n ON n.Grupes_ID = i.Grupes_ID AND n.Vartotojo_ID = ?
         WHERE p.Vartotojo_ID <> ? AND NOT EXISTS (
             SELECT 1 FROM Irasu_patvirtinimai t
             WHERE t.Iraso_ID = p.id AND t.Vartotojo_ID = ?
-        )
-        ORDER BY p.Sukurta`).all(req.session.userId, req.session.userId, req.session.userId);
+        )`;
+    const total = db.prepare(`SELECT COUNT(*) AS n ${waiting}`).get(userId, userId, userId).n;
+    const page = paginate(req, total);
+    const entries = db.prepare(`SELECT p.id, p.Kiekis, p.Veiklos_data, v.Vardas, i.Pavadinimas AS issukis, i.Vienetas
+        ${waiting}
+        ORDER BY p.Sukurta, p.id
+        LIMIT ? OFFSET ?`).all(userId, userId, userId, page.limit, page.offset);
 
     const entriesHtml = entries.length ? entries.map((entry) =>
         `<article class="panel">
@@ -73,31 +65,29 @@ router.get("/confirmations", requireLogin, (req, res) => {
              <p class="muted">${escapeHtml(entry.issukis)} · ${entry.Kiekis} ${escapeHtml(entry.Vienetas)} · ${escapeHtml(entry.Veiklos_data)}</p>
              </article>`).join("") : `<p class="muted">No entries waiting for your confirmation.</p>`;
 
-    let html = fs.readFileSync(path.join(__dirname, "..", "views", "confirmations.html"), "utf8");
-    html = html.replace("{{entries}}", entriesHtml);
-    res.send(applyLayout(html, req));
+    renderView(req, res, "confirmations.html", { entries: entriesHtml + page.links });
 });
 
 router.get("/confirmations/:id", requireLogin, (req, res) => {
     const entry = loadReviewableEntry(req, res);
     if (!entry) return;
 
-    let html = fs.readFileSync(path.join(__dirname, "..", "views", "confirmation.html"), "utf8");
-    html = html.replaceAll("{{kicker}}", escapeHtml(entry.grupe + " · " + entry.issukis));
-    html = html.replaceAll("{{member}}", escapeHtml(entry.Vardas));
-    html = html.replaceAll("{{amount}}", escapeHtml(entry.Kiekis + " " + entry.Vienetas));
-    html = html.replaceAll("{{date}}", escapeHtml(entry.Veiklos_data));
-    html = html.replaceAll("{{comment}}", escapeHtml(entry.Komentaras || "—"));
-    html = html.replaceAll("{{id}}", String(entry.id));
-    html = html.replaceAll("{{csrf}}", escapeHtml(ensureCsrf(req)));
-    html = html.replace("{{error}}", "");
-    res.send(applyLayout(html, req));
+    renderView(req, res, "confirmation.html", {
+        kicker: escapeHtml(entry.grupe + " · " + entry.issukis),
+        member: escapeHtml(entry.Vardas),
+        amount: escapeHtml(entry.Kiekis + " " + entry.Vienetas),
+        date: escapeHtml(entry.Veiklos_data),
+        comment: escapeHtml(entry.Komentaras || "—"),
+        id: entry.id,
+        csrf: escapeHtml(ensureCsrf(req)),
+        error: ""
+    });
 });
 
 router.post("/confirmations/:id", requireLogin, (req, res) => {
     const entry = loadReviewableEntry(req, res);
     if (!entry) return;
-    if (!req.body.csrf || req.body.csrf !== req.session.csrf)
+    if (!csrfIsValid(req))
         return res.redirect("/confirmations/" + entry.id);
 
     if (req.body.decision !== "confirm" && req.body.decision !== "reject")
@@ -113,10 +103,11 @@ router.post("/confirmations/:id", requireLogin, (req, res) => {
         if (confirmed) {
             addPoints(req.session.userId, 1, "Entry confirmed", "confirmation", entry.id);
         }
+        updateCompletion(entry.Issukio_ID, entry.Vartotojo_ID, !confirmed);
     });
 
     save();
-    req.session.csrf = crypto.randomBytes(24).toString("hex");
+    rotateCsrf(req);
     res.redirect("/confirmations");
 });
 

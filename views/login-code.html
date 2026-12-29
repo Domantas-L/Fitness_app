@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Sign in to FitQuest and continue your sports challenges.">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/css/style.css">
+    <title>Enter code · FitQuest</title>
+</head>
+<body>
+    <header class="hero">
+        <div class="brand"><span class="logo">FQ</span>FitQuest</div>
+        <h1>Sports challenges for a closed group.</h1>
+        <p>You enter the result yourself. The group sees progress, points, and who has reached the goal.</p>
+    </header>
+    <main class="card">
+        <div class="kicker">Sign in</div>
+        <h2>Enter your code</h2>
+        {{error}}
+        <form method="post" action="/login/code">
+            <input type="hidden" name="csrf" value="{{csrf}}">
+            <label for="code">Code from the app or a backup code</label>
+            <input id="code" name="code" autocomplete="one-time-code" maxlength="20" required autofocus>
+            <button type="submit">Continue</button>
+        </form>
+        <p><a href="/login">Back to sign in</a></p>
+    </main>
+</body>
+</html>

@@ -31,7 +31,7 @@
       <label for="name">Name</label>
       <input id="name" name="name" maxlength="100" value="{{name}}" required>
       <label for="description">Description</label>
-      <textarea id="description" name="description" rows="3">{{description}}</textarea>
+      <textarea id="description" name="description" maxlength="1000" rows="3">{{description}}</textarea>
       <label for="activity">Activity</label>
       <input id="activity" name="activity" maxlength="50" value="{{activity}}" required>
       <label for="goal">Goal</label>
@@ -43,7 +43,7 @@
       <label for="end">End date</label>
       <input id="end" name="end" type="date" value="{{end}}" required>
       <label for="points">Points when completed</label>
-      <input id="points" name="points" type="number" min="0" step="1" value="{{points}}" required>
+      <input id="points" name="points" type="number" min="0" max="1000" step="1" value="{{points}}" required>
       <button type="submit">Save challenge</button>
     </form>
   </main>
