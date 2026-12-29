@@ -6,7 +6,7 @@
     --cream: #f3efe6;
     --card: #ffffff;
     --text: #1b2420;
-    --muted: #6f766f;
+    --muted: #5f665f;
     --line: #e7e1d6;
     --danger: #9d3b34;
     --shadow: 0 8px 22px rgba(20, 56, 44, 0.07);
@@ -42,6 +42,12 @@ p { margin: 0 0 12px; }
 a {
     color: var(--green);
     text-decoration: none;
+}
+p a {
+    text-decoration: underline;
+}
+.group h2 {
+    font-size: 1.05rem;
 }
 
 .brand {
@@ -157,6 +163,8 @@ body:has(> .hero)::after {
     text-decoration: none;
 }
 
+.avatar:empty { display: none; }
+
 .home,
 main:not(.card) {
     width: 100%;
@@ -215,6 +223,32 @@ main:not(.card) {
     height: 100%;
     width: 0;
     background: var(--green);
+}
+
+progress {
+    display: block;
+    width: 100%;
+    height: 10px;
+    margin: 10px 0;
+    border: 0;
+    border-radius: 999px;
+    background: #ece6da;
+    overflow: hidden;
+}
+
+progress::-webkit-progress-bar {
+    background: #ece6da;
+    border-radius: 999px;
+}
+
+progress::-webkit-progress-value {
+    background: var(--green);
+    border-radius: 999px;
+}
+
+progress::-moz-progress-bar {
+    background: var(--green);
+    border-radius: 999px;
 }
 
 label {
@@ -396,16 +430,16 @@ main:not(.card) > form.panel,
         max-width: 640px;
     }
 
-    main.home:has(> .panal) {
+    main.home.dashboard {
         display: grid;
         grid-template-columns: 1.25fr 1fr 1fr;
         gap: 18px;
     }
 
-    main.home:has(> .panal) > h1,
-    main.home:has(> .panal) > p,
-    main.home:has(> .panal) > form,
-    main.home:has(> .panal) > section.panel:last-of-type {
+    main.home.dashboard > h1,
+    main.home.dashboard > p,
+    main.home.dashboard > form,
+    main.home.dashboard > section.panel:last-of-type {
         grid-column: 1 / -1;
     }
 

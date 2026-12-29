@@ -1,4 +1,4 @@
-CREATE TABLE Vartotojai(
+CREATE TABLE IF NOT EXISTS Vartotojai(
     id INTEGER PRIMARY KEY,
     Vardas VARCHAR(100) NOT NULL,
     El_pastas VARCHAR(255) NOT NULL UNIQUE,
@@ -10,8 +10,8 @@ CREATE TABLE Vartotojai(
     Ar_Administratorius BOOLEAN NOT NULL DEFAULT 0 CHECK (Ar_Administratorius IN (0,1)),
     Sukurta DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
- 
-CREATE TABLE Grupes(
+
+CREATE TABLE IF NOT EXISTS Grupes(
     id INTEGER PRIMARY KEY,
     Savininko_ID INTEGER NOT NULL,
     Pavadinimas VARCHAR(100) NOT NULL,
@@ -20,8 +20,8 @@ CREATE TABLE Grupes(
     Sukurta DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (Savininko_ID) REFERENCES Vartotojai(id)
 );
- 
-CREATE TABLE Grupiu_nariai(
+
+CREATE TABLE IF NOT EXISTS Grupiu_nariai(
     id INTEGER PRIMARY KEY,
     Grupes_ID INTEGER NOT NULL,
     Vartotojo_ID INTEGER NOT NULL,
@@ -31,8 +31,8 @@ CREATE TABLE Grupiu_nariai(
     FOREIGN KEY (Grupes_ID) REFERENCES Grupes(id) ON DELETE CASCADE,
     FOREIGN KEY (Vartotojo_ID) REFERENCES Vartotojai(id) ON DELETE CASCADE
 );
- 
-CREATE TABLE Issukiai(
+
+CREATE TABLE IF NOT EXISTS Issukiai(
     id INTEGER PRIMARY KEY,
     Grupes_ID INTEGER,
     Kurejo_ID INTEGER NOT NULL,
@@ -49,8 +49,8 @@ CREATE TABLE Issukiai(
     FOREIGN KEY (Grupes_ID) REFERENCES Grupes(id) ON DELETE CASCADE,
     FOREIGN KEY (Kurejo_ID) REFERENCES Vartotojai(id)
 );
- 
-CREATE TABLE Issukiu_dalyviai(
+
+CREATE TABLE IF NOT EXISTS Issukiu_dalyviai(
     id INTEGER PRIMARY KEY,
     Issukio_ID INTEGER NOT NULL,
     Vartotojo_ID INTEGER NOT NULL,
@@ -60,8 +60,8 @@ CREATE TABLE Issukiu_dalyviai(
     FOREIGN KEY (Issukio_ID) REFERENCES Issukiai(id) ON DELETE CASCADE,
     FOREIGN KEY (Vartotojo_ID) REFERENCES Vartotojai(id) ON DELETE CASCADE
 );
- 
-CREATE TABLE Progreso_irasai(
+
+CREATE TABLE IF NOT EXISTS Progreso_irasai(
     id INTEGER PRIMARY KEY,
     Issukio_ID INTEGER NOT NULL,
     Vartotojo_ID INTEGER NOT NULL,
@@ -73,8 +73,8 @@ CREATE TABLE Progreso_irasai(
     FOREIGN KEY (Issukio_ID) REFERENCES Issukiai(id) ON DELETE CASCADE,
     FOREIGN KEY (Vartotojo_ID) REFERENCES Vartotojai(id) ON DELETE CASCADE
 );
- 
-CREATE TABLE Irasu_patvirtinimai(
+
+CREATE TABLE IF NOT EXISTS Irasu_patvirtinimai(
     id INTEGER PRIMARY KEY,
     Iraso_ID INTEGER NOT NULL,
     Vartotojo_ID INTEGER NOT NULL,
@@ -84,8 +84,8 @@ CREATE TABLE Irasu_patvirtinimai(
     FOREIGN KEY (Iraso_ID) REFERENCES Progreso_irasai(id) ON DELETE CASCADE,
     FOREIGN KEY (Vartotojo_ID) REFERENCES Vartotojai(id) ON DELETE CASCADE
 );
- 
-CREATE TABLE Tasku_irasai(
+
+CREATE TABLE IF NOT EXISTS Tasku_irasai(
     id INTEGER PRIMARY KEY,
     Vartotojo_ID INTEGER NOT NULL,
     Taskai INTEGER NOT NULL,
@@ -95,3 +95,11 @@ CREATE TABLE Tasku_irasai(
     Sukurta DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (Vartotojo_ID) REFERENCES Vartotojai(id) ON DELETE CASCADE
 );
+
+CREATE INDEX IF NOT EXISTS idx_nariai_vartotojas ON Grupiu_nariai (Vartotojo_ID);
+CREATE INDEX IF NOT EXISTS idx_issukiai_grupe ON Issukiai (Grupes_ID);
+CREATE INDEX IF NOT EXISTS idx_issukiai_kurejas ON Issukiai (Kurejo_ID);
+CREATE INDEX IF NOT EXISTS idx_dalyviai_vartotojas ON Issukiu_dalyviai (Vartotojo_ID);
+CREATE INDEX IF NOT EXISTS idx_progresas_issukis_vartotojas ON Progreso_irasai (Issukio_ID, Vartotojo_ID);
+CREATE INDEX IF NOT EXISTS idx_taskai_vartotojas_data ON Tasku_irasai (Vartotojo_ID, Sukurta);
+CREATE INDEX IF NOT EXISTS idx_grupes_savininkas ON Grupes (Savininko_ID);

@@ -1,12 +1,13 @@
+<!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="stylesheet" href="/public/css/style.css">
+    <meta name="description" content="View and update your FitQuest profile, email, and password.">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/css/style.css">
     <title>Profile · FitQuest</title>
 </head>
-
 <body>
     <header class="topbar">
         <div class="brand"><span class="logo">FQ</span> FitQuest</div>
@@ -15,7 +16,10 @@
             <a href="/groups">Groups</a>
             <a href="/catalog">Catalog</a>
             <a href="/progress">Progress</a>
+            <a href="/confirmations">Confirm</a>
+            {{adminNav}}
         </nav>
+        <a class="avatar" href="/profile">{{initials}}</a>
     </header>
 
     <main class="home">
@@ -38,5 +42,4 @@
         </form>
     </main>
 </body>
-
 </html>

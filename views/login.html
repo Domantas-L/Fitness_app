@@ -1,30 +1,32 @@
+<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="stylesheet" href="/public/css/style.css">
+    <meta name="description" content="Sign in to FitQuest and continue your sports challenges.">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/css/style.css">
     <title>Sign in</title>
 </head>
 <body>
-    <header class = "hero">
-        <div class ="brand"><span class ="logo">FQ</span>FitQuest</div>
-        <h1>Sign in and continue your challenges</h1>
-        <p>Use the email and password from your account</p>
+    <header class="hero">
+        <div class="brand"><span class="logo">FQ</span>FitQuest</div>
+        <h1>Sports challenges for a closed group.</h1>
+        <p>You enter the result yourself. The group sees progress, points, and who has reached the goal.</p>
     </header>
-    <main class ="card">
+    <main class="card">
         <div class="kicker">Sign in</div>
-        <h2>Welcome back!!!</h2>
+        <h2>Welcome back</h2>
         {{error}}
-        <form method ="post" action="/login">
-            <input type="hidden" name = "csrf" value ="{{csrf}}">
-            <label for="email">Enter your email</label>
+        <form method="post" action="/login">
+            <input type="hidden" name="csrf" value="{{csrf}}">
+            <label for="email">Email</label>
             <input id="email" name="email" type="email" maxlength="255" required>
-            <label for="password">Enter your password</label>
-            <input id ="password" name="password" type="password" required>
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" required>
             <button type="submit">Sign in</button>
         </form>
-        <p>Still don't have an account.<a href="/registration"> Create one here</a></p>
+        <p>No account? <a href="/registration">Register</a></p>
     </main>
-    
 </body>
 </html>

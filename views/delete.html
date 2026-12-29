@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <link rel="stylesheet" href="/public/css/style.css">
+  <meta name="description" content="Confirm deletion of a FitQuest user, group, or challenge.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/style.css">
   <title>Delete · FitQuest</title>
 </head>
 <body>
@@ -14,8 +16,10 @@
       <a href="/groups">Groups</a>
       <a href="/catalog">Catalog</a>
       <a href="/progress">Progress</a>
-      <a href="/admin">Admin</a>
+      <a href="/confirmations">Confirm</a>
+      {{adminNav}}
     </nav>
+    <a class="avatar" href="/profile">{{initials}}</a>
   </header>
   <main class="home">
     <div class="kicker">{{kicker}}</div>

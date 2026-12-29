@@ -1,8 +1,11 @@
+<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="stylesheet" href="/public/css/style.css">
+    <meta name="description" content="See your FitQuest points log, level, and total points.">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/css/style.css">
     <title>Progress · FitQuest</title>
 </head>
 <body>
@@ -13,8 +16,11 @@
       <a href="/groups">Groups</a>
       <a href="/catalog">Catalog</a>
       <a class="active" href="/progress">Progress</a>
+      <a href="/confirmations">Confirm</a>
+      {{adminNav}}
     </nav>
-  </header>
+    <a class="avatar" href="/profile">{{initials}}</a>
+    </header>
 
   <main class="home">
     <h1>Points log</h1>

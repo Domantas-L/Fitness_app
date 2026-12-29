@@ -4,37 +4,31 @@ const path = require("path");
 const crypto = require("crypto");
 const db = require("../db/init");
 const { addPoints } = require("../db/points");
+const { escapeHtml, applyLayout } = require("./layout");
 
 const router = express.Router();
 
-// Paverčia tekstą saugiu HTML.
-function escapeHtml(value) {
-    return String(value)
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;");
-}
-
-// Neleidžia atlikti veiksmų neprisijungus.
 function requireLogin(req, res, next) {
     if (!req.session.userId) return res.redirect("/login");
     next();
 }
 
-// Grąžina esamą CSRF raktą arba sukuria naują.
 function ensureCsrf(req) {
     if (!req.session.csrf)
         req.session.csrf = crypto.randomBytes(24).toString("hex");
     return req.session.csrf;
 }
 
-// Grąžina šios dienos datą formatu YYYY-MM-DD.
 function today() {
-    return new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
+    return local.toISOString().slice(0, 10);
 }
 
-// Pagal datas nustato iššūkio būseną.
+function isDate(value) {
+    return /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
 function challengeStatus(challenge) {
     const day = today();
     if (day < challenge.Pradzios_data) return "Upcoming";
@@ -42,7 +36,6 @@ function challengeStatus(challenge) {
     return "Active";
 }
 
-// Patikrina, ar prisijungęs naudotojas yra šios grupės administratorius.
 function getGroupAdmin(req, res) {
     const groupId = Number(req.params.id);
     if (!Number.isInteger(groupId)) {
@@ -67,7 +60,6 @@ function getGroupAdmin(req, res) {
     return group;
 }
 
-// Suranda iššūkį. Katalogo iššūkį gali matyti ir svečias, grupės iššūkį – tik narys.
 function loadChallenge(req, res) {
     const challengeId = Number(req.params.id);
     if (!Number.isInteger(challengeId)) {
@@ -98,7 +90,6 @@ function loadChallenge(req, res) {
     return challenge;
 }
 
-// Suranda grupės iššūkį, kurį gali keisti tik tos grupės administratorius.
 function loadEditableChallenge(req, res) {
     const challenge = loadChallenge(req, res);
     if (!challenge) return null;
@@ -120,7 +111,6 @@ function loadEditableChallenge(req, res) {
     return challenge;
 }
 
-// Paima iššūkio formos laukus iš užklausos.
 function readChallengeForm(body) {
     return {
         name: String(body.name || "").trim(),
@@ -134,18 +124,16 @@ function readChallengeForm(body) {
     };
 }
 
-// Patikrina iššūkio formos duomenis ir grąžina klaidos tekstą.
 function challengeFormError(form) {
     if (!form.name || form.name.length > 100) return "Enter a challenge name.";
     if (!form.activity || form.activity.length > 50) return "Enter an activity.";
     if (!Number.isFinite(form.goal) || form.goal <= 0) return "Enter a goal greater than 0.";
-    if (!form.unit || form.unit.length > 25) return "Enter a unit.";
-    if (!form.start || !form.end || form.end < form.start) return "End date must be on or after the start date.";
+    if (!form.unit || form.unit.length > 20) return "Enter a unit.";
+    if (!isDate(form.start) || !isDate(form.end) || form.end < form.start) return "End date must be on or after the start date.";
     if (!Number.isInteger(form.points) || form.points < 0) return "Enter points as a whole number.";
     return "";
 }
 
-// Parodo naujo grupės iššūkio formą.
 function renderNewChallenge(req, res, group, error) {
     const csrf = ensureCsrf(req);
     let html = fs.readFileSync(path.join(__dirname, "..", "views", "new-challenge.html"), "utf8");
@@ -153,10 +141,9 @@ function renderNewChallenge(req, res, group, error) {
     html = html.replaceAll("{{groupId}}", String(group.id));
     html = html.replaceAll("{{csrf}}", escapeHtml(csrf));
     html = html.replace("{{error}}", error ? `<p class="error">${escapeHtml(error)}</p>` : "");
-    res.send(html);
+    res.send(applyLayout(html, req));
 }
 
-// Parodo iššūkio redagavimo formą su dabartinėmis reikšmėmis.
 function renderEditChallenge(req, res, challenge, error, form) {
     const csrf = ensureCsrf(req);
     const group = db.prepare("SELECT Pavadinimas FROM Grupes WHERE id = ?").get(challenge.Grupes_ID);
@@ -184,10 +171,9 @@ function renderEditChallenge(req, res, challenge, error, form) {
     html = html.replaceAll("{{end}}", escapeHtml(values.end));
     html = html.replaceAll("{{points}}", escapeHtml(values.points));
     html = html.replace("{{error}}", error ? `<p class="error">${escapeHtml(error)}</p>` : "");
-    res.send(html);
+    res.send(applyLayout(html, req));
 }
 
-// Parodo grupės iššūkio šalinimo patvirtinimą.
 function renderDeleteChallenge(req, res, challenge) {
     const group = db.prepare("SELECT Pavadinimas FROM Grupes WHERE id = ?").get(challenge.Grupes_ID);
     const participants = db.prepare("SELECT COUNT(*) AS n FROM Issukiu_dalyviai WHERE Issukio_ID = ?").get(challenge.id).n;
@@ -208,10 +194,9 @@ function renderDeleteChallenge(req, res, challenge) {
     html = html.replaceAll("{{action}}", "/challenges/" + challenge.id + "/delete");
     html = html.replaceAll("{{button}}", "Delete challenge");
     html = html.replaceAll("{{csrf}}", escapeHtml(ensureCsrf(req)));
-    res.send(html);
+    res.send(applyLayout(html, req));
 }
 
-// Parodo iššūkio puslapį. Svečiui rodoma tik peržiūra ir nuoroda prisijungti.
 function renderChallenge(req, res, challenge, error) {
     const csrf = ensureCsrf(req);
     const status = challengeStatus(challenge);
@@ -228,15 +213,18 @@ function renderChallenge(req, res, challenge, error) {
         ORDER BY done DESC
     `).all(challenge.id);
 
-    const total = participants.reduce((sum, person) => sum + person.done, 0);
-    const joined = signedIn && participants.some((person) => person.Vartotojo_ID === req.session.userId);
-    const percent = Math.max(0, Math.min(100, (total / challenge.Tikslo_kiekis) * 100));
+    const mine = signedIn
+        ? participants.find((person) => person.Vartotojo_ID === req.session.userId)
+        : null;
+    const done = mine ? mine.done : 0;
+    const joined = Boolean(mine);
+    const percent = Math.max(0, Math.min(100, (done / challenge.Tikslo_kiekis) * 100));
 
     const participantsHtml = participants.length
         ? participants.map((person) => `
             <article class="group">
               <h3>${escapeHtml(person.Vardas)}</h3>
-              <p class="muted">${person.done} ${escapeHtml(challenge.Vienetas)} · ${person.entries} entries</p>
+              <p class="muted">${person.done} ${escapeHtml(challenge.Vienetas)} · ${person.entries} ${person.entries === 1 ? "entry" : "entries"}</p>
             </article>
           `).join("")
         : `<p class="muted">No participants yet.</p>`;
@@ -277,24 +265,22 @@ function renderChallenge(req, res, challenge, error) {
     html = html.replaceAll("{{dates}}", escapeHtml(challenge.Pradzios_data + " – " + challenge.Pabaigos_data));
     html = html.replaceAll("{{points}}", String(challenge.Tasku_verte));
     html = html.replaceAll("{{status}}", status);
-    html = html.replaceAll("{{done}}", String(total));
+    html = html.replaceAll("{{done}}", String(done));
     html = html.replaceAll("{{goal}}", String(challenge.Tikslo_kiekis));
     html = html.replaceAll("{{unit}}", escapeHtml(challenge.Vienetas));
     html = html.replaceAll("{{percent}}", String(percent));
     html = html.replace("{{participants}}", participantsHtml);
     html = html.replace("{{action}}", action);
     html = html.replace("{{error}}", error ? `<p class="error">${escapeHtml(error)}</p>` : "");
-    res.send(html);
+    res.send(applyLayout(html, req));
 }
 
-// Atidaro naujo grupės iššūkio formą.
 router.get("/groups/:id/challenges/new", requireLogin, (req, res) => {
     const group = getGroupAdmin(req, res);
     if (!group) return;
     renderNewChallenge(req, res, group, "");
 });
 
-// Sukuria grupės iššūkį ir kūrėją įrašo į dalyvius.
 router.post("/groups/:id/challenges/new", requireLogin, (req, res) => {
     const group = getGroupAdmin(req, res);
     if (!group) return;
@@ -321,14 +307,12 @@ router.post("/groups/:id/challenges/new", requireLogin, (req, res) => {
     res.redirect("/groups/" + group.id);
 });
 
-// Atidaro grupės iššūkio redagavimo formą.
 router.get("/challenges/:id/edit", requireLogin, (req, res) => {
     const challenge = loadEditableChallenge(req, res);
     if (!challenge) return;
     renderEditChallenge(req, res, challenge, "", null);
 });
 
-// Išsaugo pakeistus grupės iššūkio duomenis.
 router.post("/challenges/:id/edit", requireLogin, (req, res) => {
     const challenge = loadEditableChallenge(req, res);
     if (!challenge) return;
@@ -351,14 +335,12 @@ router.post("/challenges/:id/edit", requireLogin, (req, res) => {
     res.redirect("/challenges/" + challenge.id);
 });
 
-// Atidaro grupės iššūkio šalinimo patvirtinimą.
 router.get("/challenges/:id/delete", requireLogin, (req, res) => {
     const challenge = loadEditableChallenge(req, res);
     if (!challenge) return;
     renderDeleteChallenge(req, res, challenge);
 });
 
-// Ištrina grupės iššūkį po patvirtinimo.
 router.post("/challenges/:id/delete", requireLogin, (req, res) => {
     const challenge = loadEditableChallenge(req, res);
     if (!challenge) return;
@@ -370,31 +352,30 @@ router.post("/challenges/:id/delete", requireLogin, (req, res) => {
     res.redirect("/groups/" + challenge.Grupes_ID);
 });
 
-// Parodo katalogo iššūkius. Šį puslapį gali atidaryti ir neprisijungęs lankytojas.
 router.get("/catalog", (req, res) => {
     const csrf = ensureCsrf(req);
     const signedIn = Boolean(req.session.userId);
+    const userId = req.session.userId || 0;
     const challenges = db.prepare(`
-        SELECT id, Pavadinimas, Tikslo_kiekis, Vienetas, Tasku_verte, Pradzios_data, Pabaigos_data
-        FROM Issukiai
-        WHERE Grupes_ID IS NULL
-        ORDER BY Pradzios_data
-    `).all();
+        SELECT i.id, i.Pavadinimas, i.Tikslo_kiekis, i.Vienetas, i.Tasku_verte,
+               i.Pradzios_data, i.Pabaigos_data,
+               d.id AS dalyvio_id,
+               COALESCE(SUM(p.Kiekis), 0) AS done
+        FROM Issukiai i
+        LEFT JOIN Issukiu_dalyviai d
+          ON d.Issukio_ID = i.id AND d.Vartotojo_ID = ?
+        LEFT JOIN Progreso_irasai p
+          ON p.Issukio_ID = i.id AND p.Vartotojo_ID = ?
+        WHERE i.Grupes_ID IS NULL
+        GROUP BY i.id
+        ORDER BY i.Pradzios_data
+    `).all(userId, userId);
 
     const challengesHtml = challenges.length
         ? challenges.map((challenge) => {
             const status = challengeStatus(challenge);
-            const joined = signedIn && db.prepare(`
-                SELECT id FROM Issukiu_dalyviai
-                WHERE Issukio_ID = ? AND Vartotojo_ID = ?
-            `).get(challenge.id, req.session.userId);
-
-            const done = signedIn ? db.prepare(`
-                SELECT COALESCE(SUM(Kiekis), 0) AS done
-                FROM Progreso_irasai
-                WHERE Issukio_ID = ? AND Vartotojo_ID = ?
-            `).get(challenge.id, req.session.userId).done : 0;
-
+            const joined = signedIn && Boolean(challenge.dalyvio_id);
+            const done = signedIn ? challenge.done : 0;
             const percent = Math.max(0, Math.min(100, (done / challenge.Tikslo_kiekis) * 100));
             let action = "";
             if (!signedIn) {
@@ -411,7 +392,7 @@ router.get("/catalog", (req, res) => {
             }
 
             const progress = signedIn
-                ? `<div class="bar"><span style="width:${percent}%"></span></div>
+                ? `<progress max="100" value="${percent}"></progress>
                    <p class="muted">${done} of ${challenge.Tikslo_kiekis} ${escapeHtml(challenge.Vienetas)}</p>`
                 : "";
 
@@ -430,10 +411,9 @@ router.get("/catalog", (req, res) => {
     let html = fs.readFileSync(path.join(__dirname, "..", "views", "catalog.html"), "utf8");
     html = html.replace("{{challenges}}", challengesHtml);
     html = html.replace("{{guestNote}}", signedIn ? "" : `<p class="muted">You can browse the catalog. Sign in to join a challenge.</p>`);
-    res.send(html);
+    res.send(applyLayout(html, req));
 });
 
-// Prijungia prisijungusį naudotoją prie katalogo iššūkio.
 router.post("/catalog/:id/join", requireLogin, (req, res) => {
     if (!req.body.csrf || req.body.csrf !== req.session.csrf)
         return res.redirect("/catalog");
@@ -462,14 +442,12 @@ router.post("/catalog/:id/join", requireLogin, (req, res) => {
     res.redirect("/challenges/" + challengeId);
 });
 
-// Atidaro vieno iššūkio puslapį. Katalogo iššūkį gali peržiūrėti ir svečias.
 router.get("/challenges/:id", (req, res) => {
     const challenge = loadChallenge(req, res);
     if (!challenge) return;
     renderChallenge(req, res, challenge, "");
 });
 
-// Prijungia naudotoją prie iššūkio.
 router.post("/challenges/:id/join", requireLogin, (req, res) => {
     const challenge = loadChallenge(req, res);
     if (!challenge) return;
@@ -490,7 +468,6 @@ router.post("/challenges/:id/join", requireLogin, (req, res) => {
     res.redirect("/challenges/" + challenge.id);
 });
 
-// Išsaugo progreso įrašą ir, pasiekus tikslą, skiria taškus bei atnaujina lygį.
 router.post("/challenges/:id/entries", requireLogin, (req, res) => {
     const challenge = loadChallenge(req, res);
     if (!challenge) return;
@@ -511,35 +488,41 @@ router.post("/challenges/:id/entries", requireLogin, (req, res) => {
 
     if (!Number.isFinite(amount) || amount <= 0)
         return renderChallenge(req, res, challenge, "Enter an amount greater than 0.");
-    if (!date || date < challenge.Pradzios_data || date > challenge.Pabaigos_data)
+    if (!isDate(date))
+        return renderChallenge(req, res, challenge, "Enter a valid date.");
+    if (date < challenge.Pradzios_data || date > challenge.Pabaigos_data)
         return renderChallenge(req, res, challenge, "The date must be inside the challenge period.");
     if (comment.length > 255)
         return renderChallenge(req, res, challenge, "The comment is too long.");
 
-    db.prepare(`
-        INSERT INTO Progreso_irasai (Issukio_ID, Vartotojo_ID, Kiekis, Veiklos_data, Komentaras)
-        VALUES (?, ?, ?, ?, ?)
-    `).run(challenge.id, req.session.userId, amount, date, comment);
-
-    const done = db.prepare(`
-        SELECT COALESCE(SUM(Kiekis), 0) AS done
-        FROM Progreso_irasai
-        WHERE Issukio_ID = ? AND Vartotojo_ID = ?
-    `).get(challenge.id, req.session.userId).done;
-
-    const participant = db.prepare(`
-        SELECT Ivykdymo_data FROM Issukiu_dalyviai
-        WHERE Issukio_ID = ? AND Vartotojo_ID = ?
-    `).get(challenge.id, req.session.userId);
-
-    if (done >= challenge.Tikslo_kiekis && !participant.Ivykdymo_data) {
+    const saveEntry = db.transaction(() => {
         db.prepare(`
-            UPDATE Issukiu_dalyviai SET Ivykdymo_data = ?
-            WHERE Issukio_ID = ? AND Vartotojo_ID = ?
-        `).run(date, challenge.id, req.session.userId);
+            INSERT INTO Progreso_irasai (Issukio_ID, Vartotojo_ID, Kiekis, Veiklos_data, Komentaras)
+            VALUES (?, ?, ?, ?, ?)
+        `).run(challenge.id, req.session.userId, amount, date, comment);
 
-        addPoints(req.session.userId, challenge.Tasku_verte, "Challenge completed", "challenge", challenge.id);
-    }
+        const done = db.prepare(`
+            SELECT COALESCE(SUM(Kiekis), 0) AS done
+            FROM Progreso_irasai
+            WHERE Issukio_ID = ? AND Vartotojo_ID = ?
+        `).get(challenge.id, req.session.userId).done;
+
+        const participant = db.prepare(`
+            SELECT Ivykdymo_data FROM Issukiu_dalyviai
+            WHERE Issukio_ID = ? AND Vartotojo_ID = ?
+        `).get(challenge.id, req.session.userId);
+
+        if (done >= challenge.Tikslo_kiekis && !participant.Ivykdymo_data) {
+            db.prepare(`
+                UPDATE Issukiu_dalyviai SET Ivykdymo_data = ?
+                WHERE Issukio_ID = ? AND Vartotojo_ID = ?
+            `).run(date, challenge.id, req.session.userId);
+
+            addPoints(req.session.userId, challenge.Tasku_verte, "Challenge completed", "challenge", challenge.id);
+        }
+    });
+
+    saveEntry();
 
     req.session.csrf = crypto.randomBytes(24).toString("hex");
     res.redirect("/challenges/" + challenge.id);

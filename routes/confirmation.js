@@ -4,16 +4,9 @@ const path = require("path");
 const crypto = require("crypto");
 const db = require("../db/init");
 const { addPoints } = require("../db/points");
+const { escapeHtml, applyLayout } = require("./layout");
 
 const router = express.Router();
-
-function escapeHtml(value) {
-    return String(value)
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;");
-}
 
 function requireLogin(req, res, next) {
     if (!req.session.userId) return res.redirect("/login");
@@ -33,19 +26,19 @@ function loadReviewableEntry(req, res) {
         return null;
     }
 
-    const entry = db.prepare(`SELECT p.id, p.kiekis, p.Veiklos_data, p.Komentaras, p.Vartotojo_ID, v.Vardas,i.Pavadinimas AS issukis, i.Vienetas, i.Grupes_ID, g.Pavadinimas AS grupe
+    const entry = db.prepare(`SELECT p.id, p.Kiekis, p.Veiklos_data, p.Komentaras, p.Vartotojo_ID, v.Vardas, i.Pavadinimas AS issukis, i.Vienetas, i.Grupes_ID, g.Pavadinimas AS grupe
         FROM Progreso_irasai p
         JOIN Vartotojai v ON v.id = p.Vartotojo_ID
         JOIN Issukiai i ON i.id = p.Issukio_ID
-        JOIN grupes g ON  g.id = i.grupes_ID
+        JOIN Grupes g ON g.id = i.Grupes_ID
         WHERE p.id = ?`).get(entryId);
 
     if (!entry || entry.Vartotojo_ID === req.session.userId) {
-        res.redirect("/confirmations")
+        res.redirect("/confirmations");
         return null;
     }
 
-    const member = db.prepare(`SELECT id FROM  Grupiu_nariai WHERE Grupes_ID =? AND Vartotojo_ID =?`).get(entry.Grupes_ID, req.session.userId);
+    const member = db.prepare(`SELECT id FROM Grupiu_nariai WHERE Grupes_ID = ? AND Vartotojo_ID = ?`).get(entry.Grupes_ID, req.session.userId);
 
     if (!member) {
         res.redirect("/confirmations");
@@ -62,27 +55,27 @@ function loadReviewableEntry(req, res) {
     return entry;
 }
 
-
 router.get("/confirmations", requireLogin, (req, res) => {
-
     const entries = db.prepare(`SELECT p.id, p.Kiekis, p.Veiklos_data, v.Vardas, i.Pavadinimas AS issukis, i.Vienetas
         FROM Progreso_irasai p
         JOIN Vartotojai v ON v.id = p.Vartotojo_ID
-        JOIN Issukiai i ON i.id p.Issukio_ID
+        JOIN Issukiai i ON i.id = p.Issukio_ID
         JOIN Grupiu_nariai n ON n.Grupes_ID = i.Grupes_ID AND n.Vartotojo_ID = ?
-        WHERE p.Vartotojo_ID <> ? AND NOT EXISTS(SELECT 1 FROM Irasu_patvirtinimai t
-                                                 wHERE t.Iraso_ID = p.id AND t.Vartotojo_ID = ? )
+        WHERE p.Vartotojo_ID <> ? AND NOT EXISTS (
+            SELECT 1 FROM Irasu_patvirtinimai t
+            WHERE t.Iraso_ID = p.id AND t.Vartotojo_ID = ?
+        )
         ORDER BY p.Sukurta`).all(req.session.userId, req.session.userId, req.session.userId);
 
-        const entriesHtml = entries.length ? entries.map((entry) => 
-            `<article class="panel">
+    const entriesHtml = entries.length ? entries.map((entry) =>
+        `<article class="panel">
              <h2><a href="/confirmations/${entry.id}">${escapeHtml(entry.Vardas)}</a></h2>
              <p class="muted">${escapeHtml(entry.issukis)} · ${entry.Kiekis} ${escapeHtml(entry.Vienetas)} · ${escapeHtml(entry.Veiklos_data)}</p>
              </article>`).join("") : `<p class="muted">No entries waiting for your confirmation.</p>`;
 
     let html = fs.readFileSync(path.join(__dirname, "..", "views", "confirmations.html"), "utf8");
     html = html.replace("{{entries}}", entriesHtml);
-    res.send(html);
+    res.send(applyLayout(html, req));
 });
 
 router.get("/confirmations/:id", requireLogin, (req, res) => {
@@ -98,7 +91,7 @@ router.get("/confirmations/:id", requireLogin, (req, res) => {
     html = html.replaceAll("{{id}}", String(entry.id));
     html = html.replaceAll("{{csrf}}", escapeHtml(ensureCsrf(req)));
     html = html.replace("{{error}}", "");
-    res.send(html);
+    res.send(applyLayout(html, req));
 });
 
 router.post("/confirmations/:id", requireLogin, (req, res) => {
@@ -127,6 +120,4 @@ router.post("/confirmations/:id", requireLogin, (req, res) => {
     res.redirect("/confirmations");
 });
 
-
 module.exports = router;
-

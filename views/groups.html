@@ -3,8 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Open a FitQuest group to see its members, invite code, and challenges.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <title>Group · FitQuest</title>
-  <link rel="stylesheet" href="/public/css/style.css">
+  <link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
   <header class="topbar">
@@ -14,7 +16,10 @@
       <a class="active" href="/groups">Groups</a>
       <a href="/catalog">Catalog</a>
       <a href="/progress">Progress</a>
+      <a href="/confirmations">Confirm</a>
+      {{adminNav}}
     </nav>
+    <a class="avatar" href="/profile">{{initials}}</a>
   </header>
   <main class="home">
     <div class="row">

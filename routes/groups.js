@@ -3,37 +3,25 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const db = require("../db/init");
+const { escapeHtml, applyLayout } = require("./layout");
 
 const router = express.Router();
 
-// Paverčia tekstą saugiu HTML.
-function escapeHtml(value) {
-    return String(value)
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;");
-}
-
-// Neleidžia atidaryti grupių puslapių neprisijungus.
 function requireLogin(req, res, next) {
     if (!req.session.userId) return res.redirect("/login");
     next();
 }
 
-// Grąžina esamą CSRF raktą arba sukuria naują.
 function ensureCsrf(req) {
     if (!req.session.csrf)
         req.session.csrf = crypto.randomBytes(24).toString("hex");
     return req.session.csrf;
 }
 
-// Po sėkmingo veiksmo pakeičia CSRF raktą.
 function rotateCsrf(req) {
     req.session.csrf = crypto.randomBytes(24).toString("hex");
 }
 
-// Patikrina, ar formos CSRF raktas sutampa su sesijos raktu.
 function csrfIsValid(req) {
     return Boolean(req.body.csrf && req.body.csrf === req.session.csrf);
 }
@@ -49,13 +37,11 @@ function uniqueInviteCode() {
     return code;
 }
 
-// Paverčia adreso numerį į sveikąjį skaičių.
 function parseId(value) {
     const id = Number(value);
     return Number.isInteger(id) ? id : null;
 }
 
-// Grąžina naudotojo rolę toje grupėje.
 function getMembership(groupId, userId) {
     return db.prepare(`
         SELECT Role FROM Grupiu_nariai
@@ -63,43 +49,41 @@ function getMembership(groupId, userId) {
     `).get(groupId, userId);
 }
 
-// Pagal datas nustato, ar iššūkis dar neprasidėjo, vyksta, ar jau baigėsi.
 function challengeStatus(challenge) {
-    const today = new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
+    const today = local.toISOString().slice(0, 10);
     if (today < challenge.Pradzios_data) return "Upcoming";
     if (today > challenge.Pabaigos_data) return "Finished";
     return "Active";
 }
 
-function renderPage(res, fileName, replacements) {
+function renderPage(req, res, fileName, replacements) {
     let html = fs.readFileSync(path.join(__dirname, "..", "views", fileName), "utf8");
     for (const [key, value] of Object.entries(replacements))
         html = html.replaceAll(key, value);
-    res.send(html);
+    res.send(applyLayout(html, req));
 }
 
-// Parodo grupės kūrimo formą.
 function renderNewGroup(req, res, error, result) {
-    renderPage(res, "new-group.html", {
+    renderPage(req, res, "new-group.html", {
         "{{csrf}}": escapeHtml(ensureCsrf(req)),
         "{{error}}": error ? `<p class="error">${escapeHtml(error)}</p>` : "",
         "{{result}}": result || ""
     });
 }
 
-// Parodo prisijungimo prie grupės formą.
 function renderJoinGroup(req, res, error, result) {
-    renderPage(res, "join-group.html", {
+    renderPage(req, res, "join-group.html", {
         "{{csrf}}": escapeHtml(ensureCsrf(req)),
         "{{error}}": error ? `<p class="error">${escapeHtml(error)}</p>` : "",
         "{{result}}": result || ""
     });
 }
 
-// Parodo vienos grupės iššūkius, narius ir administratoriaus veiksmus.
 function renderGroup(req, res, groupId) {
     const membership = getMembership(groupId, req.session.userId);
-    if (!membership) 
+    if (!membership)
         return res.redirect("/home");
 
     const group = db.prepare(`
@@ -157,7 +141,7 @@ function renderGroup(req, res, groupId) {
               <div class="row">
                 <div>
                   <h3>${escapeHtml(member.Vardas)}</h3>
-                  <p class="muted">${escapeHtml(member.Role)} · ${member.Taskai_is_viso} points</p>
+                  <p class="muted">${member.Role === "Administratorius" ? "Administrator" : "Member"} · ${member.Taskai_is_viso} ${member.Taskai_is_viso === 1 ? "point" : "points"}</p>
                 </div>
                 ${removeButton}
               </div>
@@ -165,7 +149,7 @@ function renderGroup(req, res, groupId) {
         `;
     }).join("");
 
-    renderPage(res, "groups.html", {
+    renderPage(req, res, "groups.html", {
         "{{role}}": isAdmin ? "GROUP ADMINISTRATOR" : "GROUP MEMBER",
         "{{name}}": escapeHtml(group.Pavadinimas),
         "{{code}}": escapeHtml(group.Kvietimo_kodas),
@@ -177,7 +161,6 @@ function renderGroup(req, res, groupId) {
     });
 }
 
-// Parodo prisijungusio naudotojo grupių sąrašą.
 router.get("/groups", requireLogin, (req, res) => {
     const groups = db.prepare(`
         SELECT g.id, g.Pavadinimas, g.Kvietimo_kodas
@@ -190,21 +173,19 @@ router.get("/groups", requireLogin, (req, res) => {
     const groupsHtml = groups.length
         ? groups.map((group) => `
             <article class="group">
-              <h3><a href="/groups/${group.id}">${escapeHtml(group.Pavadinimas)}</a></h3>
+              <h2><a href="/groups/${group.id}">${escapeHtml(group.Pavadinimas)}</a></h2>
               <p class="muted">code ${escapeHtml(group.Kvietimo_kodas)}</p>
             </article>
           `).join("")
         : `<p class="muted">You are not in a group yet.</p>`;
 
-    renderPage(res, "group-list.html", { "{{groups}}": groupsHtml });
+    renderPage(req, res, "group-list.html", { "{{groups}}": groupsHtml });
 });
 
-// Atidaro naujos grupės kūrimo formą.
 router.get("/groups/new", requireLogin, (req, res) => {
     renderNewGroup(req, res, "", "");
 });
 
-// Sukuria grupę, sugeneruoja kvietimo kodą ir kūrėją padaro administratoriumi.
 router.post("/groups/new", requireLogin, (req, res) => {
     if (!csrfIsValid(req))
         return renderNewGroup(req, res, "The form is expired. Please try again", "");
@@ -232,12 +213,10 @@ router.post("/groups/new", requireLogin, (req, res) => {
     renderNewGroup(req, res, "", `<p class="panel">Group created. Invite code: <strong>${escapeHtml(code)}</strong></p>`);
 });
 
-// Atidaro prisijungimo prie grupės formą.
 router.get("/groups/join", requireLogin, (req, res) => {
     renderJoinGroup(req, res, "", "");
 });
 
-// Prijungia naudotoją prie grupės, jei kvietimo kodas teisingas.
 router.post("/groups/join", requireLogin, (req, res) => {
     if (!csrfIsValid(req))
         return renderJoinGroup(req, res, "The form is expired. Please try again", "");
@@ -261,14 +240,12 @@ router.post("/groups/join", requireLogin, (req, res) => {
     renderJoinGroup(req, res, "", `<p class="panel">You joined ${escapeHtml(group.Pavadinimas)}.</p>`);
 });
 
-// Atidaro vienos grupės puslapį, jei naudotojas yra jos narys.
 router.get("/groups/:id", requireLogin, (req, res) => {
     const groupId = parseId(req.params.id);
     if (!groupId) return res.redirect("/home");
     renderGroup(req, res, groupId);
 });
 
-// Grupės administratorius sugeneruoja naują kvietimo kodą.
 router.post("/groups/:id/code", requireLogin, (req, res) => {
     const groupId = parseId(req.params.id);
     if (!groupId) return res.redirect("/home");
@@ -283,7 +260,6 @@ router.post("/groups/:id/code", requireLogin, (req, res) => {
     res.redirect("/groups/" + groupId);
 });
 
-// Grupės administratorius pašalina narį ir jo šios grupės iššūkių įrašus.
 router.post("/groups/:id/members/:userId/remove", requireLogin, (req, res) => {
     const groupId = parseId(req.params.id);
     const userId = parseId(req.params.userId);

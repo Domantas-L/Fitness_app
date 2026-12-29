@@ -1,8 +1,11 @@
+<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="stylesheet" href="/public/css/style.css">
+    <meta name="description" content="Review FitQuest progress entries waiting for your confirmation.">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/css/style.css">
     <title>Confirm entries · FitQuest</title>
 </head>
 <body>
@@ -10,13 +13,16 @@
     <div class="brand"><span class="logo">FQ</span> FitQuest</div>
     <nav>
       <a href="/home">Home</a>
-      <a class="active" href="/groups">Groups</a>
+      <a href="/groups">Groups</a>
       <a href="/catalog">Catalog</a>
       <a href="/progress">Progress</a>
+      <a class="active" href="/confirmations">Confirm</a>
+      {{adminNav}}
     </nav>
-  </header>
+    <a class="avatar" href="/profile">{{initials}}</a>
+    </header>
 
-  <main class ="home">
+  <main class="home">
     <h1>Entries to confirm</h1>
     <p class="muted">A group member checks another member's result.</p>
     {{entries}}

@@ -3,16 +3,9 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const db = require("../db/init");
+const { escapeHtml, applyLayout } = require("./layout");
 
 const router = express.Router();
-
-function escapeHtml(value) {
-    return String(value)
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;");
-}
 
 function requireAdmin(req, res, next) {
     if (!req.session.userId) return res.redirect("/login");
@@ -27,21 +20,26 @@ function ensureCsrf(req) {
     return req.session.csrf;
 }
 
+function isDate(value) {
+    return /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
 function challengeStatus(challenge) {
-    const today = new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
+    const today = local.toISOString().slice(0, 10);
     if (today < challenge.Pradzios_data) return "Upcoming";
     if (today > challenge.Pabaigos_data) return "Finished";
     return "Active";
 }
 
-
 function renderAdmin(req, res, error) {
     const users = db.prepare(`SELECT v.id, v.Vardas, v.Taskai_is_viso, v.Ar_Administratorius,
-    EXISTS(SELECT 1 FROM Grupiu_nariai n WHERE n.Vartotojo_ID AND n.Role = 'Administratorius') AS Grupes_administratorius
-    FROM Vartotojai v 
+    EXISTS(SELECT 1 FROM Grupiu_nariai n WHERE n.Vartotojo_ID = v.id AND n.Role = 'Administratorius') AS Grupes_administratorius
+    FROM Vartotojai v
     ORDER BY v.Vardas`).all();
 
-    const groups = db.prepare(`SELECT g.Pavadinimas, g.Kvietimo_kodas,(SELECT COUNT(*) FROM Grupiu_nariai n WHERE n.Grupes_ID = g.id ) AS nariai
+    const groups = db.prepare(`SELECT g.id, g.Pavadinimas, g.Kvietimo_kodas,(SELECT COUNT(*) FROM Grupiu_nariai n WHERE n.Grupes_ID = g.id ) AS nariai
         FROM Grupes g
         ORDER BY g.Pavadinimas`).all();
 
@@ -57,17 +55,30 @@ function renderAdmin(req, res, error) {
             role = "System administrator";
         else if (user.Grupes_administratorius)
             role = "Group administrator";
+        const deleteLink = user.id === req.session.userId
+            ? ""
+            : `<a class="small-btn" href="/admin/users/${user.id}/delete">Delete</a>`;
         return `
           <article class="group">
-            <h3>${escapeHtml(user.Vardas)}</h3>
-            <p class="muted">${role} · ${user.Taskai_is_viso} points</p>
+            <div class="row">
+              <div>
+                <h3>${escapeHtml(user.Vardas)}</h3>
+                <p class="muted">${role} · ${user.Taskai_is_viso} ${user.Taskai_is_viso === 1 ? "point" : "points"}</p>
+              </div>
+              ${deleteLink}
+            </div>
           </article>`;
     }).join("");
 
     const groupsHtml = groups.length ? groups.map((group) => `
             <article class="group">
-              <h3>${escapeHtml(group.Pavadinimas)}</h3>
-              <p class="muted">${escapeHtml(group.Kvietimo_kodas)} · ${group.nariai} members</p>
+              <div class="row">
+                <div>
+                  <h3>${escapeHtml(group.Pavadinimas)}</h3>
+                  <p class="muted">${escapeHtml(group.Kvietimo_kodas)} · ${group.nariai} members</p>
+                </div>
+                <a class="small-btn" href="/admin/groups/${group.id}/delete">Delete</a>
+              </div>
             </article>
           `).join("") : `<p class="muted">No groups yet.</p>`;
 
@@ -92,7 +103,7 @@ function renderAdmin(req, res, error) {
     html = html.replace("{{groups}}", groupsHtml);
     html = html.replace("{{challenges}}", challengesHtml);
     html = html.replace("{{error}}", error ? `<p class="error">${escapeHtml(error)}</p>` : "");
-    res.send(html);
+    res.send(applyLayout(html, req));
 }
 
 function renderDelete(req, res, page) {
@@ -106,7 +117,7 @@ function renderDelete(req, res, page) {
     html = html.replaceAll("{{action}}", page.action);
     html = html.replaceAll("{{button}}", escapeHtml(page.button));
     html = html.replaceAll("{{csrf}}", escapeHtml(ensureCsrf(req)));
-    res.send(html);
+    res.send(applyLayout(html, req));
 }
 
 router.get("/admin", requireAdmin, (req, res) => {
@@ -128,8 +139,8 @@ router.post("/admin/catalog", requireAdmin, (req, res) => {
     if (!name || name.length > 100) return renderAdmin(req, res, "Enter a challenge name.");
     if (!activity || activity.length > 50) return renderAdmin(req, res, "Enter an activity.");
     if (!Number.isFinite(goal) || goal <= 0) return renderAdmin(req, res, "Enter a goal greater than 0.");
-    if (!unit || unit.length > 25) return renderAdmin(req, res, "Enter a unit.");
-    if (!start || !end || end < start) return renderAdmin(req, res, "End date must be on or after the start date.");
+    if (!unit || unit.length > 20) return renderAdmin(req, res, "Enter a unit.");
+    if (!isDate(start) || !isDate(end) || end < start) return renderAdmin(req, res, "End date must be on or after the start date.");
     if (!Number.isInteger(points) || points < 0) return renderAdmin(req, res, "Enter points as a whole number.");
 
     db.prepare(`INSERT INTO Issukiai (Grupes_ID, Kurejo_ID, Pavadinimas, Veiklos_tipas, Tikslo_kiekis, Vienetas, Pradzios_data, Pabaigos_data, Tasku_verte)
@@ -138,17 +149,15 @@ router.post("/admin/catalog", requireAdmin, (req, res) => {
 
     req.session.csrf = crypto.randomBytes(24).toString("hex");
     res.redirect("/admin");
-
 });
 
-
-router.get("/admin/challenges/:id/delete",requireAdmin,(req,res)=>{
+router.get("/admin/challenges/:id/delete", requireAdmin, (req, res) => {
     const challenge = db.prepare(` SELECT i.id, i.Pavadinimas, i.Pradzios_data, i.Pabaigos_data, i.Tasku_verte, g.Pavadinimas AS grupe
         FROM Issukiai i
         LEFT JOIN Grupes g ON g.id = i.Grupes_ID
         WHERE i.id =?`).get(Number(req.params.id));
-        if(!challenge)
-            return res.redirect("/admin");
+    if (!challenge)
+        return res.redirect("/admin");
 
     const participants = db.prepare("SELECT COUNT(*) AS n FROM Issukiu_dalyviai WHERE Issukio_ID = ?").get(challenge.id).n;
     const entries = db.prepare("SELECT COUNT(*) AS n FROM Progreso_irasai WHERE Issukio_ID = ?").get(challenge.id).n;
@@ -165,7 +174,8 @@ router.get("/admin/challenges/:id/delete",requireAdmin,(req,res)=>{
         details: `<p>Participants: ${participants}</p><p>Progress entries: ${entries}</p><p>Confirmations: ${confirmations}</p>`,
         cancel: "/admin",
         action: "/admin/challenges/" + challenge.id + "/delete",
-        button: "Delete challenge"});
+        button: "Delete challenge"
+    });
 });
 
 router.post("/admin/challenges/:id/delete", requireAdmin, (req, res) => {
@@ -206,7 +216,6 @@ router.post("/admin/groups/:id/delete", requireAdmin, (req, res) => {
     res.redirect("/admin");
 });
 
-
 router.get("/admin/users/:id/delete", requireAdmin, (req, res) => {
     const userId = Number(req.params.id);
     if (userId === req.session.userId) return res.redirect("/admin");
@@ -234,7 +243,7 @@ router.post("/admin/users/:id/delete", requireAdmin, (req, res) => {
         return res.redirect("/admin");
 
     const userId = Number(req.params.id);
-    if (userId === req.session.userId) 
+    if (userId === req.session.userId)
         return res.redirect("/admin");
 
     const removeUser = db.transaction(() => {
@@ -247,6 +256,5 @@ router.post("/admin/users/:id/delete", requireAdmin, (req, res) => {
     req.session.csrf = crypto.randomBytes(24).toString("hex");
     res.redirect("/admin");
 });
-
 
 module.exports = router;

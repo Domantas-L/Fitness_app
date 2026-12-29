@@ -1,8 +1,11 @@
+<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="stylesheet" href="/public/css/style.css">
+    <meta name="description" content="FitQuest administration for users, groups, and catalog challenges.">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/css/style.css">
     <title>Admin · FitQuest</title>
 </head>
 <body>
@@ -13,25 +16,27 @@
       <a href="/groups">Groups</a>
       <a href="/catalog">Catalog</a>
       <a href="/progress">Progress</a>
+      <a href="/confirmations">Confirm</a>
       <a class="active" href="/admin">Admin</a>
     </nav>
-  </header>
-  <main class = "home">
+    <a class="avatar" href="/profile">{{initials}}</a>
+    </header>
+  <main class="home">
     <div class="kicker">SYSTEM ADMINISTRATOR</div>
     <h1>Administration</h1>
     <p class="muted">{{userCount}} users · {{groupCount}} groups · {{challengeCount}} challenges</p>
     {{error}}
 
-    <section class = "panel">
+    <section class="panel">
         <h2>Users</h2>
         {{users}}
     </section>
 
-    <section class = "panel">
+    <section class="panel">
         <h2>Groups</h2>
         {{groups}}
     </section>
-    
+
     <section class="panel">
       <h2>Challenges</h2>
       {{challenges}}
@@ -47,7 +52,7 @@
       <label for="goal">Goal</label>
       <input id="goal" name="goal" type="number" min="0.01" step="0.01" required>
       <label for="unit">Unit</label>
-      <input id="unit" name="unit" maxlength="25" required>
+      <input id="unit" name="unit" maxlength="20" required>
       <label for="start">Start date</label>
       <input id="start" name="start" type="date" required>
       <label for="end">End date</label>
