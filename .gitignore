@@ -1,2 +1,3 @@
 node_modules/
-FitQuest.db
+.env
+FitQuest*.db*
