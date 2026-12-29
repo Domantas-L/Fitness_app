@@ -23,8 +23,19 @@
     </header>
 
   <main class="home">
-    <h1>Points log</h1>
+    <h1>Your progress</h1>
     <p class="muted">{{name}} · level {{level}} · {{points}} points</p>
+    <h2>By activity type</h2>
+    <p class="muted">Number of progress entries for each activity.</p>
+    <section class="panel">
+      {{activityChart}}
+    </section>
+    <h2>Weekly activity</h2>
+    <p class="muted">Entries per week, last 8 active weeks.</p>
+    <section class="panel">
+      {{weeklyChart}}
+    </section>
+    <h2>Points log</h2>
     <section class="panel">
       {{log}}
     </section>
