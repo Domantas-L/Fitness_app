@@ -6,6 +6,22 @@ const { requireLogin, paginate } = require("./common");
 
 const router = express.Router();
 
+// Draws labelled bars with the <progress> element, so no inline styles are needed
+// (the Content-Security-Policy blocks inline style attributes).
+function barChart(rows, labelKey, valueKey) {
+    if (!rows.length) return `<p class="muted">No data yet.</p>`;
+    const max = Math.max(1, ...rows.map((row) => row[valueKey]));
+    return rows.map((row) => `
+        <article class="group">
+          <div class="row">
+            <strong>${escapeHtml(String(row[labelKey]))}</strong>
+            <span class="muted">${row[valueKey]}</span>
+          </div>
+          <progress max="${max}" value="${row[valueKey]}"></progress>
+        </article>
+    `).join("");
+}
+
 router.get("/progress", requireLogin, (req, res) => {
     const user = db.prepare(`SELECT Vardas, Lygis, Taskai_is_viso FROM Vartotojai WHERE id = ?`).get(req.session.userId);
     user.Lygis = syncLevel(req.session.userId);
@@ -49,10 +65,32 @@ router.get("/progress", requireLogin, (req, res) => {
     }).join("")
         : `<p class="muted">No points yet.</p>`;
 
+    const byActivity = db.prepare(`
+        SELECT i.Veiklos_tipas AS label, COUNT(*) AS n
+        FROM Progreso_irasai p
+        JOIN Issukiai i ON i.id = p.Issukio_ID
+        WHERE p.Vartotojo_ID = ?
+        GROUP BY i.Veiklos_tipas
+        ORDER BY n DESC, i.Veiklos_tipas
+    `).all(req.session.userId);
+
+    const byWeek = db.prepare(`
+        SELECT strftime('%Y-%W', p.Veiklos_data) AS label, COUNT(*) AS n
+        FROM Progreso_irasai p
+        WHERE p.Vartotojo_ID = ?
+        GROUP BY label
+        ORDER BY label DESC
+        LIMIT 8
+    `).all(req.session.userId).reverse();
+    // "2026-48" reads better as "2026 W48".
+    for (const row of byWeek) row.label = row.label.replace("-", " W");
+
     renderView(req, res, "progress.html", {
         name: escapeHtml(user.Vardas),
         level: user.Lygis,
         points: user.Taskai_is_viso,
+        activityChart: barChart(byActivity, "label", "n"),
+        weeklyChart: barChart(byWeek, "label", "n"),
         log: logHtml + page.links
     });
 });

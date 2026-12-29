@@ -22,6 +22,26 @@ function parseId(value) {
     return Number.isInteger(id) ? id : null;
 }
 
+// Returns a UTC cutoff string ("YYYY-MM-DD HH:MM:SS") to compare with Tasku_irasai.Sukurta,
+// or null for the all-time ranking.
+function cutoffFor(period) {
+    const now = new Date();
+    if (period === "week") now.setUTCDate(now.getUTCDate() - 7);
+    else if (period === "month") now.setUTCMonth(now.getUTCMonth() - 1);
+    else return null;
+    return now.toISOString().slice(0, 19).replace("T", " ");
+}
+
+function rankingTabs(groupId, active) {
+    const tab = (key, label) => key === active
+        ? `<strong>${label}</strong>`
+        : `<a class="small-btn" href="/groups/${groupId}?period=${key}">${label}</a>`;
+    return `<nav class="row" aria-label="Ranking period">
+        <span class="muted">Ranking</span>
+        <span>${tab("week", "Week")} ${tab("month", "Month")} ${tab("all", "All time")}</span>
+      </nav>`;
+}
+
 function getMembership(groupId, userId) {
     return db.prepare(`
         SELECT Role FROM Grupiu_nariai
@@ -56,13 +76,26 @@ function renderGroup(req, res, groupId) {
     `).get(groupId);
     if (!group) return res.redirect("/home");
 
-    const members = db.prepare(`
-        SELECT v.id, v.Vardas, n.Role, v.Taskai_is_viso
-        FROM Grupiu_nariai n
-        JOIN Vartotojai v ON v.id = n.Vartotojo_ID
-        WHERE n.Grupes_ID = ?
-        ORDER BY v.Taskai_is_viso DESC
-    `).all(groupId);
+    const period = ["week", "month"].includes(req.query.period) ? req.query.period : "all";
+    const cutoff = cutoffFor(period);
+    // All-time uses the stored total; week/month sum the points logged inside the period.
+    const members = cutoff === null
+        ? db.prepare(`
+            SELECT v.id, v.Vardas, n.Role, v.Taskai_is_viso AS score
+            FROM Grupiu_nariai n
+            JOIN Vartotojai v ON v.id = n.Vartotojo_ID
+            WHERE n.Grupes_ID = ?
+            ORDER BY score DESC, v.Vardas
+        `).all(groupId)
+        : db.prepare(`
+            SELECT v.id, v.Vardas, n.Role,
+              COALESCE((SELECT SUM(t.Taskai) FROM Tasku_irasai t
+                WHERE t.Vartotojo_ID = v.id AND t.Sukurta >= ?), 0) AS score
+            FROM Grupiu_nariai n
+            JOIN Vartotojai v ON v.id = n.Vartotojo_ID
+            WHERE n.Grupes_ID = ?
+            ORDER BY score DESC, v.Vardas
+        `).all(cutoff, groupId);
 
     const challenges = db.prepare(`
         SELECT id, Pavadinimas, Veiklos_tipas, Tasku_verte, Pradzios_data, Pabaigos_data
@@ -105,7 +138,7 @@ function renderGroup(req, res, groupId) {
               <div class="row">
                 <div>
                   <h3>${escapeHtml(member.Vardas)}</h3>
-                  <p class="muted">${member.Role === "Administratorius" ? "Administrator" : "Member"} · ${member.Taskai_is_viso} ${member.Taskai_is_viso === 1 ? "point" : "points"}</p>
+                  <p class="muted">${member.Role === "Administratorius" ? "Administrator" : "Member"} · ${member.score} ${member.score === 1 ? "point" : "points"}</p>
                 </div>
                 ${removeButton}
               </div>
@@ -121,7 +154,7 @@ function renderGroup(req, res, groupId) {
         newChallenge: isAdmin ? `<a class="small-btn" href="/groups/${groupId}/challenges/new">New challenge</a>` : "",
         newCode: isAdmin ? `<form method="post" action="/groups/${groupId}/code"><input type="hidden" name="csrf" value="${csrf}"><button type="submit">New code</button></form>` : "",
         challenges: challengesHtml,
-        members: membersHtml
+        members: rankingTabs(groupId, period) + membersHtml
     });
 }
 

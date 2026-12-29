@@ -75,17 +75,20 @@ function renderAdmin(req, res, error) {
             </article>
           `).join("") : `<p class="muted">No groups yet.</p>`;
 
-    const challengesHtml = challenges.length ? challenges.map((challenge) => `
+    const challengesHtml = challenges.length ? challenges.map((challenge) => {
+        // Only catalog challenges (no group) are edited here; group challenges are edited by the group admin.
+        const editLink = challenge.grupe ? "" : `<a class="small-btn" href="/admin/catalog/${challenge.id}/edit">Edit</a> `;
+        return `
             <article class="group">
               <div class="row">
                 <div>
                   <h3>${escapeHtml(challenge.Pavadinimas)}</h3>
                   <p class="muted">${escapeHtml(challenge.grupe || "Catalog")} · ${challengeStatus(challenge)}</p>
                 </div>
-                <a class="small-btn" href="/admin/challenges/${challenge.id}/delete">Delete</a>
+                <span>${editLink}<a class="small-btn" href="/admin/challenges/${challenge.id}/delete">Delete</a></span>
               </div>
-            </article>
-          `).join("") : `<p class="muted">No challenges yet.</p>`;
+            </article>`;
+    }).join("") : `<p class="muted">No challenges yet.</p>`;
 
     renderView(req, res, "admin.html", {
         userCount,
@@ -128,6 +131,58 @@ router.post("/admin/catalog", requireAdmin, (req, res) => {
     db.prepare(`INSERT INTO Issukiai (Grupes_ID, Kurejo_ID, Pavadinimas, Veiklos_tipas, Tikslo_kiekis, Vienetas, Pradzios_data, Pabaigos_data, Tasku_verte)
         VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?)`).
         run(req.session.userId, form.name, form.activity, form.goal, form.unit, form.start, form.end, form.points);
+
+    rotateCsrf(req);
+    res.redirect("/admin");
+});
+
+function renderEditCatalog(req, res, challenge, error, form) {
+    const values = form || {
+        name: challenge.Pavadinimas,
+        activity: challenge.Veiklos_tipas,
+        goal: challenge.Tikslo_kiekis,
+        unit: challenge.Vienetas,
+        start: challenge.Pradzios_data,
+        end: challenge.Pabaigos_data,
+        points: challenge.Tasku_verte
+    };
+    renderView(req, res, "edit-catalog.html", {
+        challengeId: challenge.id,
+        csrf: escapeHtml(ensureCsrf(req)),
+        name: escapeHtml(values.name),
+        activity: escapeHtml(values.activity),
+        goal: escapeHtml(values.goal),
+        unit: escapeHtml(values.unit),
+        start: escapeHtml(values.start),
+        end: escapeHtml(values.end),
+        points: escapeHtml(values.points),
+        error: errorHtml(error)
+    });
+}
+
+router.get("/admin/catalog/:id/edit", requireAdmin, (req, res) => {
+    const challenge = db.prepare("SELECT * FROM Issukiai WHERE id = ? AND Grupes_ID IS NULL").get(Number(req.params.id));
+    if (!challenge) return res.redirect("/admin");
+    renderEditCatalog(req, res, challenge, "", null);
+});
+
+router.post("/admin/catalog/:id/edit", requireAdmin, (req, res) => {
+    const challenge = db.prepare("SELECT id FROM Issukiai WHERE id = ? AND Grupes_ID IS NULL").get(Number(req.params.id));
+    if (!challenge) return res.redirect("/admin");
+
+    const form = readChallengeForm(req.body);
+    if (!csrfIsValid(req))
+        return renderEditCatalog(req, res, challenge, "The form expired. Please try again.", form);
+
+    const error = challengeFormError(form);
+    if (error) return renderEditCatalog(req, res, challenge, error, form);
+
+    db.prepare(`
+        UPDATE Issukiai
+        SET Pavadinimas = ?, Veiklos_tipas = ?, Tikslo_kiekis = ?, Vienetas = ?,
+            Pradzios_data = ?, Pabaigos_data = ?, Tasku_verte = ?
+        WHERE id = ? AND Grupes_ID IS NULL
+    `).run(form.name, form.activity, form.goal, form.unit, form.start, form.end, form.points, challenge.id);
 
     rotateCsrf(req);
     res.redirect("/admin");
