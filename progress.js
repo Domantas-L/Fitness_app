@@ -6,13 +6,12 @@ const { requireLogin, paginate } = require("./common");
 
 const router = express.Router();
 
-
-function barChart(rows,labelKey,valueKey)
-{
-  if(!rows.length)
-    return `<p class="muted">No data yet.</p>`;
-  const max = Math.max(1, ...rows.map((row) => row[valueKey]));
-  return rows.map((row) => `
+// Draws labelled bars with the <progress> element, so no inline styles are needed
+// (the Content-Security-Policy blocks inline style attributes).
+function barChart(rows, labelKey, valueKey) {
+    if (!rows.length) return `<p class="muted">No data yet.</p>`;
+    const max = Math.max(1, ...rows.map((row) => row[valueKey]));
+    return rows.map((row) => `
         <article class="group">
           <div class="row">
             <strong>${escapeHtml(String(row[labelKey]))}</strong>
@@ -23,7 +22,7 @@ function barChart(rows,labelKey,valueKey)
     `).join("");
 }
 
-outer.get("/progress", requireLogin, (req, res) => {
+router.get("/progress", requireLogin, (req, res) => {
     const user = db.prepare(`SELECT Vardas, Lygis, Taskai_is_viso FROM Vartotojai WHERE id = ?`).get(req.session.userId);
     user.Lygis = syncLevel(req.session.userId);
 

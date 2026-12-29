@@ -7,26 +7,21 @@ const { rotateCsrf, ensureCsrf, csrfIsValid, challengeStatus, readChallengeForm,
 
 const router = express.Router();
 
-function requireAdmin(req,res,next)
-{
-    if(!req.session.userId)
-        return res.redirect("/login");
-    const user = db.prepare("SELECT Ar_Administratorius FROM Vartotojai WHERE id =?").get(req.session.userId);
-    if (!user || user.Ar_Administratorius !== 1)
-        return res.redirect("/home");
-    if (!twoFactor.isEnabled(req.session.userId)) 
-        return res.redirect("/2fa");
+function requireAdmin(req, res, next) {
+    if (!req.session.userId) return res.redirect("/login");
+    const user = db.prepare("SELECT Ar_Administratorius FROM Vartotojai WHERE id = ?").get(req.session.userId);
+    if (!user || user.Ar_Administratorius !== 1) return res.redirect("/home");
+    if (!twoFactor.isEnabled(req.session.userId)) return res.redirect("/2fa");
     next();
 }
 
-function renderAdmin(req,res,error)
-{
-    const count = (table)=> db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
+function renderAdmin(req, res, error) {
+    const count = (table) => db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
     const userCount = count("Vartotojai");
     const groupCount = count("Grupes");
     const challengeCount = count("Issukiai");
-    const userPage= paginate(req,userCount,"users","/admin");
-    const groupPage=paginate(req,groupCount,"groups","/admin");
+    const userPage = paginate(req, userCount, "users", "/admin");
+    const groupPage = paginate(req, groupCount, "groups", "/admin");
     const challengePage = paginate(req, challengeCount, "challenges", "/admin");
 
     const users = db.prepare(`SELECT v.id, v.Vardas, v.Taskai_is_viso, v.Ar_Administratorius,
@@ -39,7 +34,7 @@ function renderAdmin(req,res,error)
         FROM Grupes g
         ORDER BY g.Pavadinimas, g.id
         LIMIT ? OFFSET ?`).all(groupPage.limit, groupPage.offset);
-        
+
     const challenges = db.prepare(`
         SELECT i.id, i.Pavadinimas, i.Pradzios_data, i.Pabaigos_data, g.Pavadinimas AS grupe
         FROM Issukiai i
@@ -68,7 +63,6 @@ function renderAdmin(req,res,error)
           </article>`;
     }).join("");
 
-
     const groupsHtml = groups.length ? groups.map((group) => `
             <article class="group">
               <div class="row">
@@ -96,7 +90,6 @@ function renderAdmin(req,res,error)
             </article>`;
     }).join("") : `<p class="muted">No challenges yet.</p>`;
 
-
     renderView(req, res, "admin.html", {
         userCount,
         groupCount,
@@ -107,7 +100,20 @@ function renderAdmin(req,res,error)
         challenges: challengesHtml + challengePage.links,
         error: errorHtml(error)
     });
+}
 
+function renderDelete(req, res, page) {
+    renderView(req, res, "delete.html", {
+        kicker: escapeHtml(page.kicker),
+        title: escapeHtml(page.title),
+        subtitle: escapeHtml(page.subtitle),
+        warning: escapeHtml(page.warning),
+        details: page.details,
+        cancel: page.cancel,
+        action: page.action,
+        button: escapeHtml(page.button),
+        csrf: escapeHtml(ensureCsrf(req))
+    });
 }
 
 router.get("/admin", requireAdmin, (req, res) => {
@@ -154,13 +160,11 @@ function renderEditCatalog(req, res, challenge, error, form) {
     });
 }
 
-
 router.get("/admin/catalog/:id/edit", requireAdmin, (req, res) => {
     const challenge = db.prepare("SELECT * FROM Issukiai WHERE id = ? AND Grupes_ID IS NULL").get(Number(req.params.id));
     if (!challenge) return res.redirect("/admin");
     renderEditCatalog(req, res, challenge, "", null);
 });
-
 
 router.post("/admin/catalog/:id/edit", requireAdmin, (req, res) => {
     const challenge = db.prepare("SELECT id FROM Issukiai WHERE id = ? AND Grupes_ID IS NULL").get(Number(req.params.id));
@@ -183,7 +187,6 @@ router.post("/admin/catalog/:id/edit", requireAdmin, (req, res) => {
     rotateCsrf(req);
     res.redirect("/admin");
 });
-
 
 router.get("/admin/challenges/:id/delete", requireAdmin, (req, res) => {
     const challenge = db.prepare(` SELECT i.id, i.Pavadinimas, i.Pradzios_data, i.Pabaigos_data, i.Tasku_verte, g.Pavadinimas AS grupe

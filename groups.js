@@ -21,28 +21,26 @@ function parseId(value) {
     const id = Number(value);
     return Number.isInteger(id) ? id : null;
 }
-function cutOffFor(period)
-{
-    const now = new Date.now();
-    if(period ==="week")
-        now.setUTCDate(now.getUTCDate() - 7);
-    else if(period==="month")
-        now.setUTCMonth(now.getUTCMonth() - 1);
+
+// Returns a UTC cutoff string ("YYYY-MM-DD HH:MM:SS") to compare with Tasku_irasai.Sukurta,
+// or null for the all-time ranking.
+function cutoffFor(period) {
+    const now = new Date();
+    if (period === "week") now.setUTCDate(now.getUTCDate() - 7);
+    else if (period === "month") now.setUTCMonth(now.getUTCMonth() - 1);
+    else return null;
     return now.toISOString().slice(0, 19).replace("T", " ");
 }
 
-function rankingTabs(groupId,active)
-{
-    const tab =(key,label) => key === active ?
-    `<strong>${label}</strong>`
+function rankingTabs(groupId, active) {
+    const tab = (key, label) => key === active
+        ? `<strong>${label}</strong>`
         : `<a class="small-btn" href="/groups/${groupId}?period=${key}">${label}</a>`;
-    
     return `<nav class="row" aria-label="Ranking period">
         <span class="muted">Ranking</span>
         <span>${tab("week", "Week")} ${tab("month", "Month")} ${tab("all", "All time")}</span>
       </nav>`;
 }
-
 
 function getMembership(groupId, userId) {
     return db.prepare(`
@@ -159,7 +157,6 @@ function renderGroup(req, res, groupId) {
         members: rankingTabs(groupId, period) + membersHtml
     });
 }
-
 
 router.get("/groups", requireLogin, (req, res) => {
     const groups = db.prepare(`
